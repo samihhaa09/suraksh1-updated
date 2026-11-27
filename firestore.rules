@@ -1,0 +1,366 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function userRootExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Validation Blueprints
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'phone', 'city', 'neighborhood',
+          'bloodGroup', 'medicalNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'phone', 'city', 'neighborhood',
+          'bloodGroup', 'medicalNote', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 32
+        && data.city is string && data.city.size() <= 80
+        && data.neighborhood is string && data.neighborhood.size() <= 120
+        && data.bloodGroup is string && data.bloodGroup.size() <= 16
+        && data.medicalNote is string && data.medicalNote.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'hapticFeedbackEnabled', 'silentSosMode',
+          'autoShareOnJourney', 'nightCheckInReminder', 'darkMode',
+          'isLocationSharingActive', 'sosCallTarget', 'sosTargetContactId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'hapticFeedbackEnabled', 'silentSosMode',
+          'autoShareOnJourney', 'nightCheckInReminder', 'darkMode',
+          'isLocationSharingActive', 'sosCallTarget', 'sosTargetContactId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.hapticFeedbackEnabled is bool
+        && data.silentSosMode is bool
+        && data.autoShareOnJourney is bool
+        && data.nightCheckInReminder is bool
+        && data.darkMode is bool
+        && data.isLocationSharingActive is bool
+        && data.sosCallTarget is string
+        && data.sosCallTarget in [
+          'PRIMARY_CONTACT', 'HELPLINE_112', 'HELPLINE_1091',
+          'HELPLINE_181', 'SPECIFIC_CONTACT'
+        ]
+        && data.sosTargetContactId is string && data.sosTargetContactId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyContact(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'relation', 'phone', 'isPrimary',
+          'autoShareLocation', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'relation', 'phone', 'isPrimary',
+          'autoShareLocation', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.relation is string && data.relation.size() <= 60
+        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 32
+        && data.isPrimary is bool
+        && data.autoShareLocation is bool
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmartJourney(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'origin', 'destination', 'transportMode', 'vehicleNumber',
+          'durationMinutes', 'startTimeMillis', 'checkInIntervalMinutes',
+          'lastCheckInMillis', 'status', 'completedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'origin', 'destination', 'transportMode', 'vehicleNumber',
+          'durationMinutes', 'startTimeMillis', 'checkInIntervalMinutes',
+          'lastCheckInMillis', 'status', 'completedAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.origin is string && data.origin.size() >= 1 && data.origin.size() <= 180
+        && data.destination is string && data.destination.size() >= 1 && data.destination.size() <= 180
+        && data.transportMode is string && data.transportMode in ['CAB', 'METRO', 'WALK', 'BUS']
+        && data.vehicleNumber is string && data.vehicleNumber.size() <= 32
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 720
+        && data.startTimeMillis is int && data.startTimeMillis >= 0
+        && data.checkInIntervalMinutes is int && data.checkInIntervalMinutes >= 1 && data.checkInIntervalMinutes <= 180
+        && data.lastCheckInMillis is int && data.lastCheckInMillis >= 0
+        && data.status is string && data.status in ['ACTIVE', 'COMPLETED']
+        && data.completedAtMillis is int && data.completedAtMillis >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSafetyPlace(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'hasCoordinates', 'latitude',
+          'longitude', 'addressNote', 'isCaution', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'category', 'hasCoordinates', 'latitude',
+          'longitude', 'addressNote', 'isCaution', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.category is string && data.category in ['POLICE', 'SAFE_ZONE', 'METRO', 'WELL_LIT', 'CAUTION']
+        && data.hasCoordinates is bool
+        && data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0
+        && data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0
+        && data.addressNote is string && data.addressNote.size() <= 240
+        && data.isCaution is bool
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'alertCode', 'triggeredAtMillis', 'locationLabel',
+          'hasCoordinates', 'latitude', 'longitude', 'notifiedContactsSummary',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'alertCode', 'triggeredAtMillis', 'locationLabel',
+          'hasCoordinates', 'latitude', 'longitude', 'notifiedContactsSummary',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.alertCode is string && data.alertCode.size() >= 1 && data.alertCode.size() <= 32
+        && data.triggeredAtMillis is int && data.triggeredAtMillis >= 0
+        && data.locationLabel is string && data.locationLabel.size() >= 1 && data.locationLabel.size() <= 240
+        && data.hasCoordinates is bool
+        && data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0
+        && data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0
+        && data.notifiedContactsSummary is string && data.notifiedContactsSummary.size() <= 500
+        && data.status is string && data.status in ['ACTIVE', 'RESOLVED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlateCapture(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'plateNumber', 'rawText', 'imageDataUrl',
+          'capturedAtMillis', 'journeySummary', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'plateNumber', 'rawText', 'imageDataUrl',
+          'capturedAtMillis', 'journeySummary', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.plateNumber is string && data.plateNumber.size() <= 32
+        && data.rawText is string && data.rawText.size() <= 600
+        && data.imageDataUrl is string && data.imageDataUrl.size() <= 500000
+        && data.capturedAtMillis is int && data.capturedAtMillis >= 0
+        && data.journeySummary is string && data.journeySummary.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Root user anchor (PII-isolated; no list allowed on /users)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // Private Profile Document
+      match /private/profile {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isOwner(userId)
+          && isValidUserProfile(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isOwner(userId)
+          && isValidUserProfile(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'phone', 'city', 'neighborhood', 'bloodGroup', 'medicalNote', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isOwner(userId);
+      }
+
+      // Private Preferences Document
+      match /private/preferences {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isOwner(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isOwner(userId)
+          && isValidUserPreferences(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'hapticFeedbackEnabled', 'silentSosMode', 'autoShareOnJourney',
+            'nightCheckInReminder', 'darkMode', 'isLocationSharingActive',
+            'sosCallTarget', 'sosTargetContactId', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isOwner(userId);
+      }
+
+      // Trusted Emergency Contacts
+      match /contacts/{contactId} {
+        allow get: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(contactId) && isOwner(userId)
+          && isValidEmergencyContact(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(contactId) && isOwner(userId)
+          && isValidEmergencyContact(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relation', 'phone', 'isPrimary', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['autoShareLocation', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
+      }
+
+      // Smart Journeys (Terminal state: COMPLETED cannot be modified)
+      match /journeys/{journeyId} {
+        allow get: if isValidId(userId) && isValidId(journeyId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(journeyId) && isOwner(userId)
+          && isValidSmartJourney(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().status == 'ACTIVE'
+          && incoming().completedAtMillis == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(journeyId) && isOwner(userId)
+          && isValidSmartJourney(incoming(), userId)
+          && existing().status == 'ACTIVE'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (incoming().status == 'ACTIVE' && incoming().diff(existing()).affectedKeys().hasOnly(['lastCheckInMillis', 'updatedAt']))
+            || (incoming().status == 'COMPLETED' && incoming().completedAtMillis > 0 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAtMillis', 'updatedAt']))
+          );
+        allow delete: if isValidId(userId) && isValidId(journeyId) && isOwner(userId);
+      }
+
+      // Saved Safety Places
+      match /places/{placeId} {
+        allow get: if isValidId(userId) && isValidId(placeId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(placeId) && isOwner(userId)
+          && isValidSafetyPlace(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(placeId) && isOwner(userId);
+      }
+
+      // SOS Alert Events (Terminal state: RESOLVED cannot be modified)
+      match /sosEvents/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(eventId) && isOwner(userId)
+          && isValidSosAlert(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().status == 'ACTIVE'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(eventId) && isOwner(userId)
+          && isValidSosAlert(incoming(), userId)
+          && existing().status == 'ACTIVE'
+          && incoming().status == 'RESOLVED'
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+      }
+
+      // Vehicle Plate Captures
+      match /plateCaptures/{captureId} {
+        allow get: if isValidId(userId) && isValidId(captureId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(captureId) && isOwner(userId)
+          && isValidPlateCapture(incoming(), userId)
+          && userRootExists(userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(captureId) && isOwner(userId)
+          && isValidPlateCapture(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['plateNumber', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(captureId) && isOwner(userId);
+      }
+    }
+  }
+}

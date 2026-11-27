@@ -1,0 +1,414 @@
+import type { User } from "firebase/auth";
+import {
+  ArrowRight,
+  Cloud,
+  Compass,
+  LocateFixed,
+  MapPin,
+  Navigation,
+  Phone,
+  Share2,
+  Users,
+} from "lucide-react";
+import {
+  INDIA_HELPLINES,
+  type DeviceLocation,
+  type ResolvedSosTarget,
+  type SafeHerDestination,
+  type SmartJourney,
+  type SosAlertEvent,
+  type UserProfile,
+} from "../types/suraksh";
+import { formatDurationSeconds } from "../utils/safetyActions";
+import {
+  ActiveSosBanner,
+  LoudSirenCard,
+  PulsingSosButton,
+} from "../components/SafetyComponents";
+
+interface HomeScreenProps {
+  authUser: User | null;
+  isSigningIn: boolean;
+  onSignInWithGoogle: () => void;
+  userProfile: UserProfile;
+  deviceLocation: DeviceLocation | null;
+  isFetchingLocation: boolean;
+  isLocationSharingActive: boolean;
+  contactsCount: number;
+  activeSosEvent: SosAlertEvent | null;
+  activeJourney: SmartJourney | null;
+  isSirenActive: boolean;
+  resolvedSosTarget: ResolvedSosTarget;
+  onSosClick: () => void;
+  onToggleSiren: () => void;
+  onSendSosSms: () => void;
+  onShareSosLocation: () => void;
+  onCallSosTargetAgain: () => void;
+  onResolveSos: () => void;
+  onRefreshGps: () => void;
+  onToggleLocationSharing: () => void;
+  onNavigate: (tab: SafeHerDestination) => void;
+  onDialHelpline: (number: string) => void;
+}
+
+export function HomeScreen({
+  authUser,
+  isSigningIn,
+  onSignInWithGoogle,
+  userProfile,
+  deviceLocation,
+  isFetchingLocation,
+  isLocationSharingActive,
+  contactsCount,
+  activeSosEvent,
+  activeJourney,
+  isSirenActive,
+  resolvedSosTarget,
+  onSosClick,
+  onToggleSiren,
+  onSendSosSms,
+  onShareSosLocation,
+  onCallSosTargetAgain,
+  onResolveSos,
+  onRefreshGps,
+  onToggleLocationSharing,
+  onNavigate,
+  onDialHelpline,
+}: HomeScreenProps) {
+  const firstName = userProfile.name.trim().split(/\s+/)[0] || "";
+  const isProfileConfigured =
+    userProfile.name.trim().length > 0 || userProfile.phone.trim().length > 0;
+  const greeting = firstName ? `Namaste, ${firstName}` : "Welcome to Suraksh";
+  const subtitle = isProfileConfigured
+    ? "Your personal safety shield is ready for instant response."
+    : "Set up your profile and trusted contacts to personalize your shield.";
+
+  const profileLoc = [userProfile.neighborhood, userProfile.city]
+    .filter((s) => s.trim().length > 0)
+    .join(", ");
+  const locationLine =
+    deviceLocation?.addressLabel ||
+    profileLoc ||
+    "Enable browser GPS for live location coordinates";
+
+  return (
+    <div className="space-y-6">
+      {/* Cloud Sync Banner when in Local Mode (not signed in) */}
+      {!authUser && (
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <Cloud
+              className="h-5 w-5 shrink-0 text-[#3A112F] dark:text-[#E8C68E]"
+              aria-hidden="true"
+            />
+            <p className="text-xs sm:text-sm text-[#21121B] dark:text-[#FAF3EB]">
+              You are in Local Mode. Sign in with Google to save and sync your
+              safety data in the cloud.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isSigningIn}
+            onClick={onSignInWithGoogle}
+            className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-xs font-semibold text-white dark:text-[#280A20] disabled:opacity-60 whitespace-nowrap shrink-0"
+          >
+            {isSigningIn ? "Signing in..." : "Sign in with Google"}
+          </button>
+        </div>
+      )}
+
+      {/* Active SOS Alert Banner (when triggered) */}
+      {activeSosEvent && (
+        <ActiveSosBanner
+          event={activeSosEvent}
+          targetShortLabel={resolvedSosTarget.shortLabel}
+          onSendSms={onSendSosSms}
+          onCallTargetAgain={onCallSosTargetAgain}
+          onShareAlert={onShareSosLocation}
+          onResolveSos={onResolveSos}
+        />
+      )}
+
+      {/* Active Smart Journey Strip */}
+      {activeJourney && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#166534]/30 bg-[#DCFCE7] dark:bg-[#132A1C] px-5 py-4">
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-[#166534] dark:text-[#86EFAC]">
+              Smart Journey Active · {activeJourney.origin} to{" "}
+              {activeJourney.destination}
+            </p>
+            <p className="text-sm font-medium text-[#14532D] dark:text-[#DCFCE7]">
+              ETA Countdown:{" "}
+              <span className="font-mono-tabular font-bold">
+                {formatDurationSeconds(activeJourney.remainingSeconds)}
+              </span>
+              {activeJourney.vehicleNumber && (
+                <span> · Vehicle {activeJourney.vehicleNumber}</span>
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("journey")}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#166534] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D] transition-colors whitespace-nowrap shrink-0"
+          >
+            Monitor Trip
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Primary Hero Split — 2 Columns on Desktop (1440px presence) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        {/* Left: Personal Shield Overview + Live GPS */}
+        <section className="lg:col-span-7 flex flex-col justify-between rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-gradient-to-br from-[#3A112F] to-[#5E1B47] p-6 sm:p-8 text-white">
+          <div className="space-y-3">
+            <p className="text-xs font-medium text-[#F3E7D0]">
+              Personal Safety &amp; Emergency Shield
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-balance">
+              {greeting}
+            </h1>
+            <p className="max-w-xl text-sm sm:text-base leading-relaxed text-white/85">
+              {subtitle}
+            </p>
+          </div>
+
+          <div className="mt-8 space-y-4">
+            {/* Live GPS Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <MapPin
+                  className="h-5 w-5 shrink-0 text-[#E8C68E]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-white">
+                    {locationLine}
+                  </p>
+                  {deviceLocation && (
+                    <p className="font-mono-tabular text-xs text-white/75">
+                      {deviceLocation.latitude.toFixed(5)},{" "}
+                      {deviceLocation.longitude.toFixed(5)}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onRefreshGps}
+                disabled={isFetchingLocation}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-white/15 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/25 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+              >
+                <LocateFixed className="h-4 w-4" aria-hidden="true" />
+                {isFetchingLocation
+                  ? "Locating..."
+                  : deviceLocation
+                  ? "Refresh GPS"
+                  : "Enable GPS"}
+              </button>
+            </div>
+
+            {/* Quick Navigation Strip */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => onNavigate("contacts")}
+                className="flex min-h-[56px] items-center justify-between rounded-2xl bg-white/10 px-4 py-3 text-left hover:bg-white/15 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <Users
+                    className="h-5 w-5 text-[#E8C68E] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      Trusted Contacts
+                    </p>
+                    <p className="text-xs text-white/75">
+                      {contactsCount === 0
+                        ? "Add emergency contacts"
+                        : `${contactsCount} saved`}
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-white/80 shrink-0" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate("journey")}
+                className="flex min-h-[56px] items-center justify-between rounded-2xl bg-white/10 px-4 py-3 text-left hover:bg-white/15 transition-colors"
+              >
+                <div className="flex items-center gap-3">
+                  <Compass
+                    className="h-5 w-5 text-[#E8C68E] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      Smart Journey
+                    </p>
+                    <p className="text-xs text-white/75">
+                      {activeJourney
+                        ? "Trip tracker running"
+                        : "Timer & vehicle plate scan"}
+                    </p>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-white/80 shrink-0" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Right: One-Tap Emergency SOS Anchor */}
+        <section className="lg:col-span-5 flex flex-col items-center justify-between rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6 sm:p-8 text-center">
+          <div className="space-y-1">
+            <h2 className="font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
+              One-Tap Emergency SOS
+            </h2>
+            <p className="text-sm text-[#6B5663] dark:text-[#CDB9C4] max-w-xs mx-auto">
+              Tap once to dial {resolvedSosTarget.fullLabel} and arm live GPS
+              sharing.
+            </p>
+          </div>
+
+          <PulsingSosButton
+            isAlertActive={Boolean(activeSosEvent)}
+            targetShortLabel={resolvedSosTarget.shortLabel}
+            onClick={onSosClick}
+          />
+
+          <button
+            type="button"
+            onClick={() => onNavigate("profile")}
+            className="min-h-[40px] px-3 py-2 text-xs font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline whitespace-nowrap"
+          >
+            Change SOS call target in Profile
+          </button>
+        </section>
+      </div>
+
+      {/* Second Row: Loud Siren Deterrent & Live Location Sharing */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <LoudSirenCard
+          isSirenActive={isSirenActive}
+          onToggleSiren={onToggleSiren}
+        />
+
+        {/* Location Sharing Control Card */}
+        <div
+          className={`flex flex-col justify-between rounded-3xl border p-6 transition-colors ${
+            isLocationSharingActive
+              ? "border-[#166534] bg-[#FFFFFF] dark:bg-[#220E1C]"
+              : "border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C]"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${
+                  isLocationSharingActive
+                    ? "bg-[#DCFCE7] text-[#166534]"
+                    : "bg-[#F4EDE2] dark:bg-[#2E1426] text-[#3A112F] dark:text-[#E8C68E]"
+                }`}
+              >
+                <Share2 className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-display text-lg font-semibold text-[#21121B] dark:text-[#FAF3EB]">
+                  Location Sharing
+                </h3>
+                <p
+                  className={`text-sm ${
+                    isLocationSharingActive
+                      ? "text-[#166534] dark:text-[#86EFAC] font-medium"
+                      : "text-[#6B5663] dark:text-[#CDB9C4]"
+                  }`}
+                >
+                  {isLocationSharingActive && contactsCount > 0
+                    ? `Active for ${contactsCount} trusted contacts`
+                    : isLocationSharingActive
+                    ? "Active · Add trusted contacts to send your live pin"
+                    : deviceLocation
+                    ? "GPS ready · Toggle on to arm location sharing"
+                    : "Enable GPS and share your location anytime"}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isLocationSharingActive}
+              aria-label="Toggle live location sharing"
+              onClick={onToggleLocationSharing}
+              className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors ${
+                isLocationSharingActive
+                  ? "bg-[#166534]"
+                  : "bg-[#E3D6C5] dark:bg-[#5B3650]"
+              }`}
+            >
+              <span
+                className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
+                  isLocationSharingActive ? "translate-x-6" : "translate-x-0.5"
+                }`}
+              />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate("map")}
+            className="mt-5 inline-flex min-h-[48px] w-full items-center justify-between rounded-2xl bg-[#F4EDE2] dark:bg-[#2E1426] px-4 py-3 text-sm font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:opacity-90 transition-opacity"
+          >
+            <span className="flex items-center gap-2">
+              <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Open Safety Map &amp; Nearby Safe Places
+            </span>
+            <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      {/* Third Row: Official India Helplines */}
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
+            Official Emergency Helplines (India)
+          </h2>
+          <p className="text-sm text-[#6B5663] dark:text-[#CDB9C4]">
+            Tap any helpline to place a direct call immediately.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {INDIA_HELPLINES.map((helpline) => (
+            <button
+              key={helpline.number}
+              type="button"
+              onClick={() => onDialHelpline(helpline.number)}
+              className="flex min-h-[84px] items-center justify-between gap-4 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-5 text-left hover:border-[#3A112F] dark:hover:border-[#E8C68E] transition-colors"
+            >
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-mono-tabular text-2xl font-bold text-[#3A112F] dark:text-[#E8C68E]">
+                  {helpline.number}
+                </p>
+                <p className="truncate text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB]">
+                  {helpline.title}
+                </p>
+                <p className="truncate text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                  {helpline.subtitle}
+                </p>
+              </div>
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F4EDE2] dark:bg-[#2E1426] text-[#3A112F] dark:text-[#E8C68E]">
+                <Phone className="h-5 w-5" aria-hidden="true" />
+              </div>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
