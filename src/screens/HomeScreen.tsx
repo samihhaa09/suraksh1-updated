@@ -11,6 +11,7 @@ import {
   Share2,
   Users,
 } from "lucide-react";
+import { useLanguage } from "../i18n";
 import {
   INDIA_HELPLINES,
   type DeviceLocation,
@@ -22,7 +23,6 @@ import {
   type UserProfile,
 } from "../types/suraksh";
 import { formatDurationSeconds } from "../utils/safetyActions";
-import { getSensorStatusLabel } from "../components/AutoSosSettingsCard";
 import { PWAInstallBanner } from "../components/PWAInstallPrompt";
 import {
   ActiveSosBanner,
@@ -89,21 +89,22 @@ export function HomeScreen({
   onNavigate,
   onDialHelpline,
 }: HomeScreenProps) {
+  const { t } = useLanguage();
   const firstName = userProfile.name.trim().split(/\s+/)[0] || "";
   const isProfileConfigured =
     userProfile.name.trim().length > 0 || userProfile.phone.trim().length > 0;
-  const greeting = firstName ? `Namaste, ${firstName}` : "Welcome to Suraksh";
+  const greeting = firstName
+    ? t.home.greetingNamed(firstName)
+    : t.home.greetingDefault;
   const subtitle = isProfileConfigured
-    ? "Your personal safety shield is ready for instant response."
-    : "Set up your profile and trusted contacts to personalize your shield.";
+    ? t.home.subtitleReady
+    : t.home.subtitleSetup;
 
   const profileLoc = [userProfile.neighborhood, userProfile.city]
     .filter((s) => s.trim().length > 0)
     .join(", ");
   const locationLine =
-    deviceLocation?.addressLabel ||
-    profileLoc ||
-    "Enable browser GPS for live location coordinates";
+    deviceLocation?.addressLabel || profileLoc || t.home.locationFallback;
 
   return (
     <div className="space-y-6">
@@ -118,8 +119,7 @@ export function HomeScreen({
               aria-hidden="true"
             />
             <p className="text-xs sm:text-sm text-[#21121B] dark:text-[#FAF3EB]">
-              You are in Local Mode. Sign in with Google to save and sync your
-              safety data in the cloud.
+              {t.home.localModeBanner}
             </p>
           </div>
           <button
@@ -128,7 +128,7 @@ export function HomeScreen({
             onClick={onSignInWithGoogle}
             className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-xs font-semibold text-white dark:text-[#280A20] disabled:opacity-60 whitespace-nowrap shrink-0"
           >
-            {isSigningIn ? "Signing in..." : "Sign in with Google"}
+            {isSigningIn ? t.common.signingIn : t.common.signInWithGoogle}
           </button>
         </div>
       )}
@@ -146,13 +146,13 @@ export function HomeScreen({
               aria-hidden="true"
             />
             <span className="truncate">
-              <span className="font-semibold">AutoSOS</span> ·{" "}
-              {getSensorStatusLabel(sensorStatus)} ·{" "}
+              <span className="font-semibold">{t.home.autoSosBadge}</span> ·{" "}
+              {t.enums.sensorStatus[sensorStatus]} ·{" "}
               {autoSosTestMode
-                ? "Test mode"
+                ? t.home.modeTest
                 : autoSosImmediate
-                ? "Immediate mode"
-                : "Cancel countdown"}
+                ? t.home.modeImmediate
+                : t.home.modeCountdown}
             </span>
           </div>
           <button
@@ -160,7 +160,7 @@ export function HomeScreen({
             onClick={() => onNavigate("profile")}
             className="font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline whitespace-nowrap shrink-0"
           >
-            Settings
+            {t.common.settings}
           </button>
         </div>
       )}
@@ -183,16 +183,21 @@ export function HomeScreen({
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#166534]/30 bg-[#DCFCE7] dark:bg-[#132A1C] px-5 py-4">
           <div className="space-y-0.5">
             <p className="text-xs font-semibold text-[#166534] dark:text-[#86EFAC]">
-              Smart Journey Active · {activeJourney.origin} to{" "}
-              {activeJourney.destination}
+              {t.home.smartJourneyActive(
+                activeJourney.origin,
+                activeJourney.destination
+              )}
             </p>
             <p className="text-sm font-medium text-[#14532D] dark:text-[#DCFCE7]">
-              ETA Countdown:{" "}
+              {t.home.etaCountdown}{" "}
               <span className="font-mono-tabular font-bold">
                 {formatDurationSeconds(activeJourney.remainingSeconds)}
               </span>
               {activeJourney.vehicleNumber && (
-                <span> · Vehicle {activeJourney.vehicleNumber}</span>
+                <span>
+                  {" "}
+                  · {t.home.vehicleLabel(activeJourney.vehicleNumber)}
+                </span>
               )}
             </p>
           </div>
@@ -201,7 +206,7 @@ export function HomeScreen({
             onClick={() => onNavigate("journey")}
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#166534] px-4 py-2 text-xs font-semibold text-white hover:bg-[#14532D] transition-colors whitespace-nowrap shrink-0"
           >
-            Monitor Trip
+            {t.home.monitorTrip}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
@@ -213,7 +218,7 @@ export function HomeScreen({
         <section className="lg:col-span-7 flex flex-col justify-between rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-gradient-to-br from-[#3A112F] to-[#5E1B47] p-6 sm:p-8 text-white">
           <div className="space-y-3">
             <p className="text-xs font-medium text-[#F3E7D0]">
-              Personal Safety &amp; Emergency Shield
+              {t.home.heroEyebrow}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-balance">
               {greeting}
@@ -251,10 +256,10 @@ export function HomeScreen({
               >
                 <LocateFixed className="h-4 w-4" aria-hidden="true" />
                 {isFetchingLocation
-                  ? "Locating..."
+                  ? t.common.locating
                   : deviceLocation
-                  ? "Refresh GPS"
-                  : "Enable GPS"}
+                  ? t.common.refreshGps
+                  : t.common.enableGps}
               </button>
             </div>
 
@@ -272,12 +277,12 @@ export function HomeScreen({
                   />
                   <div>
                     <p className="text-sm font-semibold text-white">
-                      Trusted Contacts
+                      {t.home.trustedContacts}
                     </p>
                     <p className="text-xs text-white/75">
                       {contactsCount === 0
-                        ? "Add emergency contacts"
-                        : `${contactsCount} saved`}
+                        ? t.home.addEmergencyContacts
+                        : t.home.savedCount(contactsCount)}
                     </p>
                   </div>
                 </div>
@@ -296,12 +301,12 @@ export function HomeScreen({
                   />
                   <div>
                     <p className="text-sm font-semibold text-white">
-                      Smart Journey
+                      {t.home.smartJourney}
                     </p>
                     <p className="text-xs text-white/75">
                       {activeJourney
-                        ? "Trip tracker running"
-                        : "Timer & vehicle plate scan"}
+                        ? t.home.tripTrackerRunning
+                        : t.home.timerAndPlateScan}
                     </p>
                   </div>
                 </div>
@@ -315,11 +320,10 @@ export function HomeScreen({
         <section className="lg:col-span-5 flex flex-col items-center justify-between rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6 sm:p-8 text-center">
           <div className="space-y-1">
             <h2 className="font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-              One-Tap Emergency SOS
+              {t.home.oneTapSosTitle}
             </h2>
             <p className="text-sm text-[#6B5663] dark:text-[#CDB9C4] max-w-xs mx-auto">
-              Tap once to dial {resolvedSosTarget.fullLabel} and arm live GPS
-              sharing.
+              {t.home.oneTapSosDesc(resolvedSosTarget.fullLabel)}
             </p>
           </div>
 
@@ -334,7 +338,7 @@ export function HomeScreen({
             onClick={() => onNavigate("profile")}
             className="min-h-[40px] px-3 py-2 text-xs font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline whitespace-nowrap"
           >
-            Change SOS call target in Profile
+            {t.home.changeSosTarget}
           </button>
         </section>
       </div>
@@ -367,7 +371,7 @@ export function HomeScreen({
               </div>
               <div className="space-y-1">
                 <h3 className="font-display text-lg font-semibold text-[#21121B] dark:text-[#FAF3EB]">
-                  Location Sharing
+                  {t.home.locationSharing}
                 </h3>
                 <p
                   className={`text-sm ${
@@ -377,12 +381,12 @@ export function HomeScreen({
                   }`}
                 >
                   {isLocationSharingActive && contactsCount > 0
-                    ? `Active for ${contactsCount} trusted contacts`
+                    ? t.home.sharingActiveCount(contactsCount)
                     : isLocationSharingActive
-                    ? "Active · Add trusted contacts to send your live pin"
+                    ? t.home.sharingActiveNoContacts
                     : deviceLocation
-                    ? "GPS ready · Toggle on to arm location sharing"
-                    : "Enable GPS and share your location anytime"}
+                    ? t.home.sharingGpsReady
+                    : t.home.sharingEnableHint}
                 </p>
               </div>
             </div>
@@ -391,7 +395,7 @@ export function HomeScreen({
               type="button"
               role="switch"
               aria-checked={isLocationSharingActive}
-              aria-label="Toggle live location sharing"
+              aria-label={t.home.toggleLocationSharingAria}
               onClick={onToggleLocationSharing}
               className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors ${
                 isLocationSharingActive
@@ -414,7 +418,7 @@ export function HomeScreen({
           >
             <span className="flex items-center gap-2">
               <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
-              Open Safety Map &amp; Nearby Safe Places
+              {t.home.openSafetyMapCta}
             </span>
             <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
           </button>
@@ -425,37 +429,40 @@ export function HomeScreen({
       <section className="space-y-3">
         <div>
           <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-            Official Emergency Helplines (India)
+            {t.home.helplinesTitle}
           </h2>
           <p className="text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-            Tap any helpline to place a direct call immediately.
+            {t.home.helplinesSubtitle}
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {INDIA_HELPLINES.map((helpline) => (
-            <button
-              key={helpline.number}
-              type="button"
-              onClick={() => onDialHelpline(helpline.number)}
-              className="flex min-h-[84px] items-center justify-between gap-4 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-5 text-left hover:border-[#3A112F] dark:hover:border-[#E8C68E] transition-colors"
-            >
-              <div className="space-y-0.5 min-w-0">
-                <p className="font-mono-tabular text-2xl font-bold text-[#3A112F] dark:text-[#E8C68E]">
-                  {helpline.number}
-                </p>
-                <p className="truncate text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB]">
-                  {helpline.title}
-                </p>
-                <p className="truncate text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                  {helpline.subtitle}
-                </p>
-              </div>
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F4EDE2] dark:bg-[#2E1426] text-[#3A112F] dark:text-[#E8C68E]">
-                <Phone className="h-5 w-5" aria-hidden="true" />
-              </div>
-            </button>
-          ))}
+          {INDIA_HELPLINES.map((helpline) => {
+            const localized = t.helplines[helpline.number];
+            return (
+              <button
+                key={helpline.number}
+                type="button"
+                onClick={() => onDialHelpline(helpline.number)}
+                className="flex min-h-[84px] items-center justify-between gap-4 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-5 text-left hover:border-[#3A112F] dark:hover:border-[#E8C68E] transition-colors"
+              >
+                <div className="space-y-0.5 min-w-0">
+                  <p className="font-mono-tabular text-2xl font-bold text-[#3A112F] dark:text-[#E8C68E]">
+                    {helpline.number}
+                  </p>
+                  <p className="truncate text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB]">
+                    {localized?.title ?? helpline.title}
+                  </p>
+                  <p className="truncate text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                    {localized?.subtitle ?? helpline.subtitle}
+                  </p>
+                </div>
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F4EDE2] dark:bg-[#2E1426] text-[#3A112F] dark:text-[#E8C68E]">
+                  <Phone className="h-5 w-5" aria-hidden="true" />
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
     </div>

@@ -10,6 +10,7 @@ import {
   Play,
   ShieldAlert,
 } from "lucide-react";
+import { useLanguage } from "../i18n";
 import type {
   AutoSosSensitivity,
   AutoSosSettings,
@@ -33,35 +34,8 @@ interface AutoSosSettingsCardProps {
   onGoToContacts: () => void;
 }
 
-const SENSITIVITY_OPTIONS: { value: AutoSosSensitivity; label: string }[] = [
-  { value: "LOW", label: "Low" },
-  { value: "MEDIUM", label: "Balanced" },
-  { value: "HIGH", label: "High" },
-];
-
+const SENSITIVITY_VALUES: AutoSosSensitivity[] = ["LOW", "MEDIUM", "HIGH"];
 const COUNTDOWN_OPTIONS = [5, 10, 15, 20];
-
-export function getSensorStatusLabel(status: SensorMonitorStatus): string {
-  switch (status) {
-    case "ACTIVE":
-      return "Monitoring motion sensors (screen must stay open)";
-    case "WAITING_FOR_SAMPLES":
-      return "Starting motion sensors...";
-    case "PAUSED_BACKGROUND":
-      return "Paused while browser is in background or locked";
-    case "NO_SENSOR_DATA":
-      return "No motion sensor readings detected on this device";
-    case "PERMISSION_DENIED":
-      return "Motion sensor permission denied";
-    case "PERMISSION_REQUIRED":
-      return "Motion sensor permission required";
-    case "UNSUPPORTED":
-      return "Browser does not support motion sensors";
-    case "DISABLED":
-    default:
-      return "Off";
-  }
-}
 
 export function AutoSosSettingsCard({
   settings,
@@ -77,6 +51,7 @@ export function AutoSosSettingsCard({
   onOpenAssistantPreview,
   onGoToContacts,
 }: AutoSosSettingsCardProps) {
+  const { t } = useLanguage();
   const [complianceOpen, setComplianceOpen] = useState(false);
   const supportsWakeLock =
     typeof navigator !== "undefined" && "wakeLock" in navigator;
@@ -103,11 +78,10 @@ export function AutoSosSettingsCard({
         </div>
         <div className="min-w-0">
           <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-            AutoSOS · Fall &amp; Impact Detection
+            {t.autoSos.title}
           </h2>
           <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-            Detects sudden phone drops or impacts using multiple sensor readings
-            and activates emergency response.
+            {t.autoSos.subtitle}
           </p>
         </div>
       </div>
@@ -115,14 +89,14 @@ export function AutoSosSettingsCard({
       {/* Primary Switches */}
       <div className="divide-y divide-[#EDE3D4] dark:divide-[#3E2036] border-t border-b border-[#EDE3D4] dark:border-[#3E2036]">
         <SettingSwitchRow
-          title="Automatic Fall & Impact Detection"
+          title={t.autoSos.enableTitle}
           subtitle={
             <>
               <span className={`font-medium ${sensorTone}`}>
-                {getSensorStatusLabel(sensorStatus)}
+                {t.enums.sensorStatus[sensorStatus]}
               </span>
               {" · "}
-              Reports a possible phone drop or impact (cannot confirm injury).
+              {t.autoSos.dropDisclaimer}
             </>
           }
           checked={settings.enabled}
@@ -130,17 +104,18 @@ export function AutoSosSettingsCard({
         />
 
         <SettingSwitchRow
-          title="Automatic AI Voice Calling"
+          title={t.autoSos.aiCallingTitle}
           subtitle={
             !isSignedIn
-              ? "Sign in with Google above to allow outbound backend calling."
+              ? t.autoSos.aiCallingSignInHint
               : activeProvider
               ? activeProvider.configured
-                ? `Provider ready: ${activeProvider.displayName}. Calls contacts in priority order.`
-                : `${activeProvider.displayName} is not configured yet. Missing server secrets: ${activeProvider.missingEnvVars.join(
-                    ", "
-                  )}.`
-              : "Checking voice provider configuration..."
+                ? t.autoSos.aiCallingReady(activeProvider.displayName)
+                : t.autoSos.aiCallingMissing(
+                    activeProvider.displayName,
+                    activeProvider.missingEnvVars.join(", ")
+                  )
+              : t.autoSos.aiCallingChecking
           }
           checked={settings.aiCallingEnabled}
           onToggle={(val) =>
@@ -149,11 +124,11 @@ export function AutoSosSettingsCard({
         />
 
         <SettingSwitchRow
-          title="Immediate Calling Mode"
+          title={t.autoSos.immediateModeTitle}
           subtitle={
             settings.immediateCallingMode
-              ? "Triggers AutoSOS and outbound calls immediately without a countdown."
-              : `Shows a ${settings.cancellationSeconds}-second cancel countdown before activating.`
+              ? t.autoSos.immediateModeOn
+              : t.autoSos.immediateModeOff(settings.cancellationSeconds)
           }
           checked={settings.immediateCallingMode}
           onToggle={(val) =>
@@ -162,11 +137,11 @@ export function AutoSosSettingsCard({
         />
 
         <SettingSwitchRow
-          title="Send Live-Location Link via SMS"
+          title={t.autoSos.sendSmsTitle}
           subtitle={
             activeProvider && !activeProvider.smsConfigured
-              ? "Provider SMS requires DLT-approved India sender credentials on the server."
-              : "Sends a secure live-location link alongside the AI voice call."
+              ? t.autoSos.sendSmsDltHint
+              : t.autoSos.sendSmsReadyHint
           }
           checked={settings.sendSmsLink}
           onToggle={(val) =>
@@ -176,8 +151,8 @@ export function AutoSosSettingsCard({
 
         {supportsWakeLock && (
           <SettingSwitchRow
-            title="Keep Screen Awake While Monitoring"
-            subtitle="Helps keep web sensors active while walking. Uses extra battery."
+            title={t.autoSos.keepAwakeTitle}
+            subtitle={t.autoSos.keepAwakeSubtitle}
             checked={settings.keepScreenAwake}
             onToggle={(val) =>
               onUpdateSettings((prev) => ({ ...prev, keepScreenAwake: val }))
@@ -186,8 +161,8 @@ export function AutoSosSettingsCard({
         )}
 
         <SettingSwitchRow
-          title="Test Mode"
-          subtitle="Logs alerts and live-location links without placing real phone calls or SMS."
+          title={t.autoSos.testModeTitle}
+          subtitle={t.autoSos.testModeSubtitle}
           checked={settings.testMode}
           onToggle={(val) =>
             onUpdateSettings((prev) => ({ ...prev, testMode: val }))
@@ -199,19 +174,19 @@ export function AutoSosSettingsCard({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <p className="text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]">
-            Detection Sensitivity
+            {t.autoSos.sensitivityLabel}
           </p>
           <div className="flex gap-1.5">
-            {SENSITIVITY_OPTIONS.map((opt) => {
-              const active = settings.sensitivity === opt.value;
+            {SENSITIVITY_VALUES.map((val) => {
+              const active = settings.sensitivity === val;
               return (
                 <button
-                  key={opt.value}
+                  key={val}
                   type="button"
                   onClick={() =>
                     onUpdateSettings((prev) => ({
                       ...prev,
-                      sensitivity: opt.value,
+                      sensitivity: val,
                     }))
                   }
                   className={`flex-1 min-h-[38px] rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
@@ -220,7 +195,7 @@ export function AutoSosSettingsCard({
                       : "border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] text-[#21121B] dark:text-[#FAF3EB]"
                   }`}
                 >
-                  {opt.label}
+                  {t.enums.sensitivity[val]}
                 </button>
               );
             })}
@@ -230,7 +205,7 @@ export function AutoSosSettingsCard({
         {!settings.immediateCallingMode && (
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]">
-              Cancel Countdown
+              {t.autoSos.countdownLabel}
             </p>
             <div className="flex gap-1.5">
               {COUNTDOWN_OPTIONS.map((secs) => {
@@ -264,22 +239,22 @@ export function AutoSosSettingsCard({
       <div className="space-y-2.5 pt-1">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]">
-            Emergency Contact Call Priority
+            {t.autoSos.priorityLabel}
           </p>
           <span className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-            Calls escalate if unanswered
+            {t.autoSos.escalateHint}
           </span>
         </div>
 
         {orderedContacts.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 py-2 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-            <span>No saved emergency contacts yet.</span>
+            <span>{t.autoSos.noContactsYet}</span>
             <button
               type="button"
               onClick={onGoToContacts}
               className="font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline whitespace-nowrap"
             >
-              Add in Contacts
+              {t.autoSos.addInContacts}
             </button>
           </div>
         ) : (
@@ -307,7 +282,7 @@ export function AutoSosSettingsCard({
                     type="button"
                     disabled={index === 0}
                     onClick={() => onMoveContactPriority(contact.id, "up")}
-                    aria-label={`Move ${contact.name} higher in priority`}
+                    aria-label={`${contact.name} ↑`}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E3D6C5] dark:border-[#5B3650] text-[#21121B] dark:text-[#FAF3EB] disabled:opacity-35 hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426]"
                   >
                     <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -316,7 +291,7 @@ export function AutoSosSettingsCard({
                     type="button"
                     disabled={index === orderedContacts.length - 1}
                     onClick={() => onMoveContactPriority(contact.id, "down")}
-                    aria-label={`Move ${contact.name} lower in priority`}
+                    aria-label={`${contact.name} ↓`}
                     className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E3D6C5] dark:border-[#5B3650] text-[#21121B] dark:text-[#FAF3EB] disabled:opacity-35 hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426]"
                   >
                     <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -338,7 +313,7 @@ export function AutoSosSettingsCard({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#F4EDE2] dark:bg-[#2E1426] px-4 py-2 text-xs font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:opacity-90 disabled:opacity-60 whitespace-nowrap"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            Test AutoSOS Flow
+            {t.autoSos.testFlowBtn}
           </button>
           <button
             type="button"
@@ -346,11 +321,11 @@ export function AutoSosSettingsCard({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] px-4 py-2 text-xs font-semibold text-[#21121B] dark:text-[#FAF3EB] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426] whitespace-nowrap"
           >
             <MessageSquareText className="h-3.5 w-3.5" aria-hidden="true" />
-            Preview AI Assistant
+            {t.autoSos.previewAssistantBtn}
           </button>
         </div>
         <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-          Neither test action places a phone call or sends an SMS.
+          {t.autoSos.noCallDisclaimer}
         </p>
       </div>
 
@@ -361,11 +336,7 @@ export function AutoSosSettingsCard({
             className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B38034]"
             aria-hidden="true"
           />
-          <span>
-            Web browsers pause motion sensors when the screen is locked or
-            switched away. For continuous background monitoring on Android,
-            install the native Kotlin foreground service included in the project.
-          </span>
+          <span>{t.autoSos.webSensorLimitation}</span>
         </p>
 
         {activeProvider && activeProvider.indiaComplianceNotes.length > 0 && (
@@ -377,7 +348,7 @@ export function AutoSosSettingsCard({
               className="inline-flex items-center gap-1.5 font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline"
             >
               <PhoneCall className="h-3.5 w-3.5" aria-hidden="true" />
-              India calling &amp; provider notes ({activeProvider.displayName})
+              {t.autoSos.indiaProviderNotes(activeProvider.displayName)}
               {complianceOpen ? (
                 <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (

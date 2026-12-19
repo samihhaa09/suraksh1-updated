@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { PendingAutoSosDetection } from "../hooks/useSurakshStore";
+import { useLanguage } from "../i18n";
 
 interface AutoSosCountdownModalProps {
   pending: PendingAutoSosDetection;
@@ -14,16 +15,17 @@ export function AutoSosCountdownModal({
   onCancel,
   onActivateNow,
 }: AutoSosCountdownModalProps) {
+  const { t } = useLanguage();
   const { result, isTest, remainingSeconds } = pending;
   const heading = isTest
-    ? "Test AutoSOS triggered"
-    : "Possible phone drop or impact detected";
+    ? t.countdownModal.testHeading
+    : t.countdownModal.liveHeading;
 
   const detailLine = isTest
-    ? "Test mode active — no outbound phone call or SMS will be placed."
+    ? t.countdownModal.testDetail
     : aiCallingEnabled
-    ? "If you do not cancel, Suraksh will activate live-location sharing and initiate AI voice calls to your priority contacts."
-    : "If you do not cancel, Suraksh will activate an emergency alert and live-location sharing.";
+    ? t.countdownModal.liveAiDetail
+    : t.countdownModal.liveNoAiDetail;
 
   return (
     <div
@@ -55,11 +57,14 @@ export function AutoSosCountdownModal({
             {remainingSeconds}
           </p>
           <p className="mt-1 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-            seconds before activation
+            {t.countdownModal.secondsLeft}
           </p>
           <p className="mt-2 font-mono-tabular text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-            Peak {result.peakImpactG.toFixed(1)}g · Tilt{" "}
-            {result.orientationDeltaDeg}° · Confidence {result.confidenceScore}%
+            {t.countdownModal.metricsLine(
+              result.peakImpactG.toFixed(1),
+              result.orientationDeltaDeg,
+              result.confidenceScore
+            )}
           </p>
         </div>
 
@@ -70,14 +75,16 @@ export function AutoSosCountdownModal({
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#166534] px-5 py-3 text-sm font-semibold text-white hover:bg-[#14532D] transition-colors whitespace-nowrap"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            I&apos;m Safe — Cancel Alert
+            {t.countdownModal.cancelSafeBtn}
           </button>
           <button
             type="button"
             onClick={onActivateNow}
             className="inline-flex min-h-[44px] w-full items-center justify-center rounded-2xl border border-[#C81E1E]/40 px-5 py-2.5 text-sm font-semibold text-[#C81E1E] hover:bg-[#FDE8E8] dark:hover:bg-[#3A1015] transition-colors whitespace-nowrap"
           >
-            {isTest ? "Complete Test Now" : "Activate Alert Now"}
+            {isTest
+              ? t.countdownModal.completeTestBtn
+              : t.countdownModal.activateNowBtn}
           </button>
         </div>
       </div>

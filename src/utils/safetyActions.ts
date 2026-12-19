@@ -162,16 +162,16 @@ export function getSmsTargets(contacts: EmergencyContact[]): string[] {
   return (prioritized.length > 0 ? prioritized : contacts).map((c) => c.phone);
 }
 
-export function formatTimeClock(millis: number): string {
-  return new Intl.DateTimeFormat("en-IN", {
+export function formatTimeClock(millis: number, locale = "en-IN"): string {
+  return new Intl.DateTimeFormat(locale, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
   }).format(new Date(millis));
 }
 
-export function formatDateTimeShort(millis: number): string {
-  return new Intl.DateTimeFormat("en-IN", {
+export function formatDateTimeShort(millis: number, locale = "en-IN"): string {
+  return new Intl.DateTimeFormat(locale, {
     day: "2-digit",
     month: "short",
     hour: "2-digit",

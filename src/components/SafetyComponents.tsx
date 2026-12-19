@@ -9,12 +9,9 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { useLanguage } from "../i18n";
 import { buildLiveLocationShareUrl } from "../services/autoSosApi";
-import {
-  CALL_STATUS_LABELS,
-  DETECTION_TYPE_LABELS,
-  type SosAlertEvent,
-} from "../types/suraksh";
+import type { SosAlertEvent } from "../types/suraksh";
 import { formatTimeClock } from "../utils/safetyActions";
 
 interface ActiveSosBannerProps {
@@ -36,9 +33,10 @@ export function ActiveSosBanner({
   onCopyLiveLink,
   onResolveSos,
 }: ActiveSosBannerProps) {
+  const { t, meta } = useLanguage();
   const detectionLabel =
-    DETECTION_TYPE_LABELS[event.detectionType ?? "MANUAL_SOS"];
-  const callLabel = CALL_STATUS_LABELS[event.callStatus ?? "NOT_APPLICABLE"];
+    t.enums.detectionType[event.detectionType ?? "MANUAL_SOS"];
+  const callLabel = t.enums.callStatus[event.callStatus ?? "NOT_APPLICABLE"];
   const liveUrl = event.liveShareToken
     ? buildLiveLocationShareUrl(event.liveShareToken)
     : "";
@@ -54,15 +52,16 @@ export function ActiveSosBanner({
           <div className="flex items-center gap-2 text-[#991B1B] dark:text-[#FCA5A5]">
             <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
             <h2 className="font-display text-lg font-bold tracking-tight">
-              {event.isTest
-                ? "Test AutoSOS Alert Active"
-                : "Emergency SOS Active"}
+              {event.isTest ? t.safety.testAlertActive : t.safety.sosActive}
             </h2>
           </div>
           <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
-            {event.id} · {detectionLabel} · Triggered at{" "}
-            {formatTimeClock(event.triggeredAtMillis)}
-            {event.isTest ? " · Test only (no call)" : " · Active"}
+            {event.id} · {detectionLabel} ·{" "}
+            {t.safety.triggeredAt(
+              formatTimeClock(event.triggeredAtMillis, meta.locale)
+            )}
+            {" · "}
+            {event.isTest ? t.safety.testOnlyNote : t.common.active}
           </p>
         </div>
 
@@ -72,13 +71,14 @@ export function ActiveSosBanner({
           className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#991B1B]/30 dark:border-[#FCA5A5]/30 bg-white dark:bg-[#220E1C] px-4 py-2 text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426] transition-colors whitespace-nowrap shrink-0"
         >
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-          I&apos;m Safe · End SOS
+          {t.safety.endSosButton}
         </button>
       </div>
 
       <div className="mt-4 space-y-1.5 text-sm text-[#450A0A] dark:text-[#FEE2E2]">
         <p>
-          <span className="font-semibold">Location:</span> {event.locationLabel}
+          <span className="font-semibold">{t.safety.locationLabel}</span>{" "}
+          {event.locationLabel}
           {event.latitude !== null && event.longitude !== null && (
             <span className="ml-2 font-mono-tabular text-xs text-[#991B1B] dark:text-[#FCA5A5]">
               ({event.latitude.toFixed(5)}, {event.longitude.toFixed(5)})
@@ -86,17 +86,23 @@ export function ActiveSosBanner({
           )}
           {event.locationUpdatedAtMillis ? (
             <span className="ml-2 text-xs text-[#7F1D1D] dark:text-[#FECACA]">
-              · Updated {formatTimeClock(event.locationUpdatedAtMillis)}
+              ·{" "}
+              {t.safety.updatedAt(
+                formatTimeClock(event.locationUpdatedAtMillis, meta.locale)
+              )}
             </span>
           ) : null}
         </p>
         <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
-          Call status: <span className="font-semibold">{callLabel}</span>
-          {event.answeredByName ? ` · Answered by ${event.answeredByName}` : ""}
+          {t.safety.callStatusLabel}{" "}
+          <span className="font-semibold">{callLabel}</span>
+          {event.answeredByName
+            ? ` · ${t.safety.answeredBy(event.answeredByName)}`
+            : ""}
           {" · "}
           {isAck
-            ? `Acknowledged by ${event.acknowledgedByName || "contact"}`
-            : "Awaiting acknowledgement"}
+            ? t.safety.acknowledgedBy(event.acknowledgedByName || "contact")
+            : t.safety.awaitingAck}
         </p>
         {event.providerSummary && (
           <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
@@ -110,7 +116,9 @@ export function ActiveSosBanner({
 
       <div
         className={`mt-5 grid grid-cols-1 gap-3 ${
-          liveUrl && onCopyLiveLink ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+          liveUrl && onCopyLiveLink
+            ? "sm:grid-cols-2 lg:grid-cols-4"
+            : "sm:grid-cols-3"
         }`}
       >
         <button
@@ -119,7 +127,7 @@ export function ActiveSosBanner({
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#C81E1E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#991B1B] transition-colors whitespace-nowrap"
         >
           <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Send Emergency SMS
+          {t.safety.sendEmergencySms}
         </button>
         <button
           type="button"
@@ -127,7 +135,7 @@ export function ActiveSosBanner({
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#280A20] hover:opacity-95 transition-opacity whitespace-nowrap"
         >
           <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Call {targetShortLabel}
+          {t.safety.callTarget(targetShortLabel)}
         </button>
         <button
           type="button"
@@ -135,7 +143,7 @@ export function ActiveSosBanner({
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#991B1B]/30 dark:border-[#FCA5A5]/30 bg-white dark:bg-[#220E1C] px-4 py-2.5 text-sm font-semibold text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426] transition-colors whitespace-nowrap"
         >
           <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Share GPS Pin
+          {t.safety.shareGpsPin}
         </button>
         {liveUrl && onCopyLiveLink && (
           <button
@@ -144,7 +152,7 @@ export function ActiveSosBanner({
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#991B1B]/30 dark:border-[#FCA5A5]/30 bg-white dark:bg-[#220E1C] px-4 py-2.5 text-sm font-semibold text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426] transition-colors whitespace-nowrap"
           >
             <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Copy Live Link
+            {t.safety.copyLiveLink}
           </button>
         )}
       </div>
@@ -163,6 +171,8 @@ export function PulsingSosButton({
   targetShortLabel,
   onClick,
 }: PulsingSosButtonProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="relative flex items-center justify-center py-3">
       <div
@@ -176,14 +186,16 @@ export function PulsingSosButton({
       <button
         type="button"
         onClick={onClick}
-        aria-label={`Trigger 1-tap emergency SOS call to ${targetShortLabel}`}
+        aria-label={t.safety.sosAriaLabel(targetShortLabel)}
         className="relative flex h-36 w-36 flex-col items-center justify-center rounded-full bg-gradient-to-br from-[#C81E1E] to-[#991B1B] text-white shadow-lg transition-transform duration-150 hover:scale-[1.03] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C81E1E]"
       >
         <span className="font-display text-3xl font-bold tracking-wider">
           SOS
         </span>
         <span className="mt-1 max-w-[110px] truncate text-xs font-semibold text-white/90">
-          {isAlertActive ? `Calling ${targetShortLabel}` : `Call ${targetShortLabel}`}
+          {isAlertActive
+            ? t.safety.callingTarget(targetShortLabel)
+            : t.safety.callTarget(targetShortLabel)}
         </span>
       </button>
     </div>
@@ -199,6 +211,8 @@ export function LoudSirenCard({
   isSirenActive,
   onToggleSiren,
 }: LoudSirenCardProps) {
+  const { t } = useLanguage();
+
   return (
     <div
       className={`rounded-3xl border p-6 transition-colors ${
@@ -230,8 +244,8 @@ export function LoudSirenCard({
             }`}
           >
             {isSirenActive
-              ? "Siren & Strobe Active"
-              : "Public Harassment Deterrent"}
+              ? t.safety.sirenActiveTitle
+              : t.safety.sirenIdleTitle}
           </h3>
           <p
             className={`text-sm leading-relaxed ${
@@ -241,8 +255,8 @@ export function LoudSirenCard({
             }`}
           >
             {isSirenActive
-              ? "Sweeping alarm siren and visual strobe are active to attract immediate public attention."
-              : "1-tap sweeping alarm siren and visual strobe to attract nearby people in buses or crowded spaces."}
+              ? t.safety.sirenActiveDesc
+              : t.safety.sirenIdleDesc}
           </p>
         </div>
       </div>
@@ -259,12 +273,12 @@ export function LoudSirenCard({
         {isSirenActive ? (
           <>
             <VolumeX className="h-5 w-5 shrink-0" aria-hidden="true" />
-            Stop Siren &amp; Strobe
+            {t.safety.stopSirenBtn}
           </>
         ) : (
           <>
             <Volume2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-            Sound Loud Siren &amp; Strobe
+            {t.safety.startSirenBtn}
           </>
         )}
       </button>

@@ -9,10 +9,12 @@ import {
 } from "lucide-react";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { usePWAInstall } from "../hooks/usePWAInstall";
+import { useLanguage } from "../i18n";
 
 const DISMISS_KEY = "suraksh_pwa_banner_dismissed";
 
 function IOSInstallGuideModal({ onClose }: { onClose: () => void }) {
+  const { t } = useLanguage();
   return (
     <div
       role="dialog"
@@ -26,12 +28,12 @@ function IOSInstallGuideModal({ onClose }: { onClose: () => void }) {
             id="ios-install-title"
             className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]"
           >
-            Install Suraksh on iPhone / iPad
+            {t.pwa.iosTitle}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close instructions"
+            aria-label={t.common.close}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426]"
           >
             <X className="h-5 w-5" />
@@ -39,18 +41,15 @@ function IOSInstallGuideModal({ onClose }: { onClose: () => void }) {
         </div>
 
         <ol className="space-y-2.5 text-sm leading-relaxed text-[#6B5663] dark:text-[#CDB9C4] list-decimal pl-5">
+          <li>{t.pwa.iosStep1}</li>
           <li>
-            Open Suraksh directly in <strong className="text-[#21121B] dark:text-[#FAF3EB]">Safari</strong>.
+            <Share
+              className="inline h-4 w-4 mr-1 text-[#3A112F] dark:text-[#E8C68E] align-text-bottom"
+              aria-hidden="true"
+            />
+            {t.pwa.iosStep2}
           </li>
-          <li>
-            Tap the <Share className="inline h-4 w-4 text-[#3A112F] dark:text-[#E8C68E] align-text-bottom" aria-hidden="true" />{" "}
-            <strong className="text-[#21121B] dark:text-[#FAF3EB]">Share</strong> button in the Safari toolbar.
-          </li>
-          <li>
-            Scroll down and tap{" "}
-            <strong className="text-[#21121B] dark:text-[#FAF3EB]">Add to Home Screen</strong>, then tap{" "}
-            <strong className="text-[#21121B] dark:text-[#FAF3EB]">Add</strong>.
-          </li>
+          <li>{t.pwa.iosStep3}</li>
         </ol>
 
         <button
@@ -58,7 +57,7 @@ function IOSInstallGuideModal({ onClose }: { onClose: () => void }) {
           onClick={onClose}
           className="min-h-[44px] w-full rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#280A20]"
         >
-          Got it
+          {t.pwa.gotIt}
         </button>
       </div>
     </div>
@@ -66,6 +65,7 @@ function IOSInstallGuideModal({ onClose }: { onClose: () => void }) {
 }
 
 export function PWAInstallBanner() {
+  const { t } = useLanguage();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
@@ -100,10 +100,10 @@ export function PWAInstallBanner() {
           />
           <div className="min-w-0">
             <p className="text-xs sm:text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB]">
-              Install Suraksh App
+              {t.pwa.installBannerTitle}
             </p>
             <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4] truncate">
-              Launch full-screen from your home screen with offline SOS access.
+              {t.pwa.installBannerDesc}
             </p>
           </div>
         </div>
@@ -116,7 +116,7 @@ export function PWAInstallBanner() {
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              Install App
+              {t.pwa.installBtn}
             </button>
           ) : (
             <button
@@ -125,13 +125,13 @@ export function PWAInstallBanner() {
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-3.5 py-2 text-xs font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
             >
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              Install on iPhone
+              {t.pwa.installIphoneBtn}
             </button>
           )}
           <button
             type="button"
             onClick={handleDismiss}
-            aria-label="Dismiss install banner"
+            aria-label={t.common.dismissMessage}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426]"
           >
             <X className="h-4 w-4" />
@@ -147,6 +147,7 @@ export function PWAInstallBanner() {
 }
 
 export function PWAInstallCard() {
+  const { t } = useLanguage();
   const { isInstallable, isInstalled, isIOS, isInIframe, install } =
     usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
@@ -171,19 +172,19 @@ export function PWAInstallCard() {
           <div className="min-w-0">
             <h2 className="font-display text-base font-bold text-[#21121B] dark:text-[#FAF3EB]">
               {isInstalled
-                ? "Installed as Mobile App"
-                : "Install Suraksh on Your Phone"}
+                ? t.pwa.installedCardTitle
+                : t.pwa.installCardTitle}
             </h2>
             <p className="text-xs leading-relaxed text-[#6B5663] dark:text-[#CDB9C4]">
               {isInstalled
-                ? "Running in standalone app mode with offline support for cached contacts, siren, and direct dialing."
+                ? t.pwa.installedCardDesc
                 : isInstallable
-                ? "Add Suraksh to your home screen for one-tap full-screen access and offline readiness."
+                ? t.pwa.installableCardDesc
                 : isIOS
-                ? "In Safari, tap Share and choose Add to Home Screen to install Suraksh."
+                ? t.pwa.iosCardDesc
                 : isInIframe
-                ? "Open the shared app link directly in Chrome (Android) or Safari (iPhone) to install to your home screen."
-                : "In Chrome or Edge, open the browser menu (⋮) and choose Install app or Add to Home screen."}
+                ? t.pwa.iframeCardDesc
+                : t.pwa.browserCardDesc}
             </p>
           </div>
         </div>
@@ -195,7 +196,7 @@ export function PWAInstallCard() {
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-xs font-semibold text-white dark:text-[#280A20] whitespace-nowrap shrink-0"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            Install App
+            {t.pwa.installBtn}
           </button>
         )}
 
@@ -206,7 +207,7 @@ export function PWAInstallCard() {
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-xs font-semibold text-white dark:text-[#280A20] whitespace-nowrap shrink-0"
           >
             <Share className="h-4 w-4" aria-hidden="true" />
-            How to Install
+            {t.pwa.howToInstallBtn}
           </button>
         )}
       </section>
@@ -219,6 +220,7 @@ export function PWAInstallCard() {
 }
 
 export function OfflineIndicator() {
+  const { t } = useLanguage();
   const isOnline = useOnlineStatus();
 
   if (isOnline) return null;
@@ -231,9 +233,7 @@ export function OfflineIndicator() {
     >
       <div className="flex items-center gap-2 rounded-xl border border-[#B45309]/40 bg-[#FEF3C7] dark:bg-[#3A2208] px-3.5 py-2 text-xs font-medium text-[#78350F] dark:text-[#FDE68A] shadow-md">
         <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>
-          Offline — cached contacts, siren &amp; direct calling still work.
-        </span>
+        <span>{t.pwa.offlineBanner}</span>
       </div>
     </div>
   );

@@ -17,8 +17,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useLanguage } from "../i18n";
 import {
-  SAFETY_PLACE_CATEGORY_LABELS,
   type DeviceLocation,
   type SafetyPlace,
   type SafetyPlaceCategory,
@@ -65,24 +65,28 @@ const PLACE_CATEGORIES: SafetyPlaceCategory[] = [
   "CAUTION",
 ];
 
-const NEARBY_ESSENTIALS = [
+const NEARBY_ESSENTIALS: Array<{
+  labelKey: "police" | "hospital" | "pharmacy" | "transit";
+  query: string;
+  icon: typeof ShieldAlert;
+}> = [
   {
-    label: "Police Station",
+    labelKey: "police",
     query: "Police Station",
     icon: ShieldAlert,
   },
   {
-    label: "Hospital & ER",
+    labelKey: "hospital",
     query: "24 hour Hospital",
     icon: Hospital,
   },
   {
-    label: "24x7 Pharmacy",
+    labelKey: "pharmacy",
     query: "24 hour Pharmacy",
     icon: Pill,
   },
   {
-    label: "Metro / Transit",
+    labelKey: "transit",
     query: "Metro Station",
     icon: TrainFront,
   },
@@ -125,6 +129,7 @@ export function MapScreen({
   onDeletePlace,
   onSetJourneyDestination,
 }: MapScreenProps) {
+  const { t } = useLanguage();
   const [modalOpen, setModalOpen] = useState(false);
   const [placeName, setPlaceName] = useState("");
   const [placeCategory, setPlaceCategory] =
@@ -158,11 +163,10 @@ export function MapScreen({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-            Safety Map &amp; GPS
+            {t.map.title}
           </h1>
           <p className="mt-1 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-            Live GPS coordinates, nearby emergency search, and your saved safe
-            places.
+            {t.map.subtitle}
           </p>
         </div>
 
@@ -177,7 +181,7 @@ export function MapScreen({
             }`}
           >
             <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {isLocationSharingActive ? "Live Sharing On" : "Sharing Paused"}
+            {isLocationSharingActive ? t.map.sharingOn : t.map.sharingPaused}
           </button>
 
           <button
@@ -186,7 +190,7 @@ export function MapScreen({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-xs font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Save Place
+            {t.map.savePlaceBtn}
           </button>
         </div>
       </div>
@@ -203,7 +207,7 @@ export function MapScreen({
                   aria-hidden="true"
                 />
                 <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-                  Current Device GPS
+                  {t.map.currentGpsTitle}
                 </h2>
               </div>
               <button
@@ -214,10 +218,10 @@ export function MapScreen({
               >
                 <LocateFixed className="h-4 w-4" aria-hidden="true" />
                 {isFetchingLocation
-                  ? "Locating..."
+                  ? t.common.locating
                   : deviceLocation
-                  ? "Refresh GPS"
-                  : "Enable GPS"}
+                  ? t.common.refreshGps
+                  : t.common.enableGps}
               </button>
             </div>
 
@@ -227,15 +231,16 @@ export function MapScreen({
                   {deviceLocation.addressLabel}
                 </p>
                 <p className="font-mono-tabular text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                  Coordinates: {deviceLocation.latitude.toFixed(5)},{" "}
-                  {deviceLocation.longitude.toFixed(5)}
+                  {t.map.coordinatesLabel(
+                    deviceLocation.latitude.toFixed(5),
+                    deviceLocation.longitude.toFixed(5)
+                  )}
                 </p>
               </div>
             ) : (
               <div className="mt-4 rounded-2xl bg-[#FAF6F0] dark:bg-[#160812] p-4">
                 <p className="text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-                  Enable browser location access to read your live GPS coordinates
-                  and attach them to SOS alerts or saved safe zones.
+                  {t.map.enableGpsDesc}
                 </p>
               </div>
             )}
@@ -253,7 +258,7 @@ export function MapScreen({
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] px-4 py-2 text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] whitespace-nowrap"
               >
                 <Navigation className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Open in Google Maps
+                {t.map.openInMaps}
               </a>
               <button
                 type="button"
@@ -261,7 +266,7 @@ export function MapScreen({
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-sm font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
               >
                 <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                Share Live Pin
+                {t.map.shareLivePin}
               </button>
             </div>
           )}
@@ -270,11 +275,10 @@ export function MapScreen({
         {/* Nearby Emergency Search */}
         <section className="lg:col-span-5 rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6">
           <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-            Nearby Emergency Search
+            {t.map.nearbyTitle}
           </h2>
           <p className="mt-1 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-            Find verified safe shelters and emergency services around your
-            current GPS coordinates.
+            {t.map.nearbySubtitle}
           </p>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -293,7 +297,7 @@ export function MapScreen({
                     aria-hidden="true"
                   />
                   <span className="text-xs font-semibold text-[#21121B] dark:text-[#FAF3EB]">
-                    {item.label}
+                    {t.map.essentials[item.labelKey]}
                   </span>
                 </a>
               );
@@ -306,7 +310,7 @@ export function MapScreen({
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-            Saved Safety Places
+            {t.map.savedPlacesTitle}
           </h2>
 
           {/* Segmented Filter Tabs */}
@@ -324,7 +328,7 @@ export function MapScreen({
                       : "text-[#6B5663] dark:text-[#CDB9C4] hover:text-[#21121B] dark:hover:text-[#FAF3EB]"
                   }`}
                 >
-                  {SAFETY_PLACE_CATEGORY_LABELS[cat]}
+                  {t.enums.placeCategory[cat]}
                 </button>
               );
             })}
@@ -334,11 +338,10 @@ export function MapScreen({
         {filteredPlaces.length === 0 ? (
           <div className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-10 text-center">
             <p className="font-display text-base font-semibold text-[#21121B] dark:text-[#FAF3EB]">
-              No saved places in this category
+              {t.map.noPlacesTitle}
             </p>
             <p className="mt-1 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-              Save frequently visited metro gates, police posts, well-lit streets,
-              or caution zones.
+              {t.map.noPlacesDesc}
             </p>
             <button
               type="button"
@@ -346,7 +349,7 @@ export function MapScreen({
               className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-5 py-2 text-sm font-semibold text-white dark:text-[#280A20]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Save Safety Place
+              {t.map.saveSafetyPlaceBtn}
             </button>
           </div>
         ) : (
@@ -380,14 +383,14 @@ export function MapScreen({
                       >
                         <CategoryIcon category={place.category} />
                         <span>
-                          {SAFETY_PLACE_CATEGORY_LABELS[place.category]}
+                          {t.enums.placeCategory[place.category]}
                         </span>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => onDeletePlace(place.id)}
-                        aria-label={`Delete ${place.name}`}
+                        aria-label={place.name}
                         className="flex h-9 w-9 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#FDE8E8] dark:hover:bg-[#3A1015] hover:text-[#991B1B]"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -410,7 +413,7 @@ export function MapScreen({
                       className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] px-3 py-2 text-xs font-semibold text-[#21121B] dark:text-[#FAF3EB] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] whitespace-nowrap"
                     >
                       <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-                      View Map
+                      {t.map.viewMap}
                     </a>
                     <button
                       type="button"
@@ -418,7 +421,7 @@ export function MapScreen({
                       className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-3 py-2 text-xs font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
                     >
                       <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                      Trip Here
+                      {t.map.tripHere}
                     </button>
                   </div>
                 </article>
@@ -442,12 +445,12 @@ export function MapScreen({
                 id="place-modal-title"
                 className="font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]"
               >
-                Save Safety Place
+                {t.map.modalTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                aria-label="Close modal"
+                aria-label={t.common.close}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426]"
               >
                 <X className="h-5 w-5" />
@@ -460,7 +463,7 @@ export function MapScreen({
                   htmlFor="place-name"
                   className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Place Name
+                  {t.map.placeNameLabel}
                 </label>
                 <input
                   id="place-name"
@@ -468,14 +471,14 @@ export function MapScreen({
                   required
                   value={placeName}
                   onChange={(e) => setPlaceName(e.target.value)}
-                  placeholder="e.g. Metro Exit Gate 2, Home Block"
+                  placeholder={t.map.placeNamePlaceholder}
                   className="mt-1.5 w-full rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2.5 text-sm text-[#21121B] dark:text-[#FAF3EB] focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
                 />
               </div>
 
               <div>
                 <span className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]">
-                  Category
+                  {t.map.categoryLabel}
                 </span>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {PLACE_CATEGORIES.map((cat) => (
@@ -490,7 +493,7 @@ export function MapScreen({
                       }`}
                     >
                       <CategoryIcon category={cat} className="h-3.5 w-3.5" />
-                      {SAFETY_PLACE_CATEGORY_LABELS[cat]}
+                      {t.enums.placeCategory[cat]}
                     </button>
                   ))}
                 </div>
@@ -501,14 +504,14 @@ export function MapScreen({
                   htmlFor="place-note"
                   className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Landmark / Note
+                  {t.map.landmarkLabel}
                 </label>
                 <input
                   id="place-note"
                   type="text"
                   value={addressNote}
                   onChange={(e) => setAddressNote(e.target.value)}
-                  placeholder="Street, landmark, or safety note"
+                  placeholder={t.map.landmarkPlaceholder}
                   className="mt-1.5 w-full rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2.5 text-sm text-[#21121B] dark:text-[#FAF3EB] focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
                 />
               </div>
@@ -522,7 +525,7 @@ export function MapScreen({
                     className="h-4 w-4 accent-[#3A112F] dark:accent-[#E8C68E]"
                   />
                   <span className="text-xs text-[#21121B] dark:text-[#FAF3EB]">
-                    Attach current GPS coordinates
+                    {t.map.attachGpsLabel}
                   </span>
                 </label>
               )}
@@ -533,14 +536,14 @@ export function MapScreen({
                   onClick={() => setModalOpen(false)}
                   className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={!placeName.trim()}
                   className="min-h-[44px] rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-5 py-2 text-sm font-semibold text-white dark:text-[#280A20] disabled:opacity-45"
                 >
-                  Save Place
+                  {t.map.savePlaceBtn}
                 </button>
               </div>
             </form>

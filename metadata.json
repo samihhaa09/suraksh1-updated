@@ -1,6 +1,11 @@
 {
-  "name": "Suraksh",
+  "name": "Remix Suraksh",
   "description": "Personal safety and emergency assistance web application featuring 1-tap SOS calling, loud public deterrent siren with strobe, Smart Journey tracking with vehicle plate scanner, GPS safety map, and trusted contacts.",
-  "requestFramePermissions": ["geolocation", "camera"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": [
+    "geolocation",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

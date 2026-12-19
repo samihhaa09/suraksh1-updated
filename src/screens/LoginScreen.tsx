@@ -7,6 +7,7 @@ import {
   Shield,
   Users,
 } from "lucide-react";
+import { LanguageSwitcher, useLanguage } from "../i18n";
 import { INDIA_HELPLINES } from "../types/suraksh";
 import { dialPhoneNumber } from "../utils/safetyActions";
 
@@ -23,6 +24,8 @@ export function LoginScreen({
   onSignInWithGoogle,
   onContinueLocal,
 }: LoginScreenProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="min-h-screen bg-[#FAF6F0] dark:bg-[#160812] text-[#21121B] dark:text-[#FAF3EB] flex flex-col justify-center px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-5xl grid grid-cols-1 overflow-hidden rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] shadow-sm lg:grid-cols-12 lg:items-stretch">
@@ -32,28 +35,24 @@ export function LoginScreen({
             <div className="flex items-center gap-3.5">
               <img
                 src="/assets/suraksh-emblem.jpg"
-                alt="Suraksh emblem"
+                alt={t.common.brand}
                 referrerPolicy="no-referrer"
                 className="h-12 w-12 rounded-2xl object-cover border border-white/20 bg-[#280A20]"
               />
               <div>
                 <span className="font-display text-2xl font-bold tracking-tight">
-                  Suraksh
+                  {t.common.brand}
                 </span>
-                <p className="text-xs text-[#F3E7D0]">
-                  Personal Safety &amp; Emergency Assistance
-                </p>
+                <p className="text-xs text-[#F3E7D0]">{t.login.tagline}</p>
               </div>
             </div>
 
             <div className="space-y-3 pt-2">
               <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-balance">
-                Your safety shield, synced across every device.
+                {t.login.heroTitle}
               </h1>
               <p className="text-sm leading-relaxed text-white/85">
-                Keep your trusted emergency contacts, Smart Journeys, vehicle
-                plate logs, and safe zones backed up securely in Firebase
-                Firestore.
+                {t.login.heroDesc}
               </p>
             </div>
           </div>
@@ -66,11 +65,9 @@ export function LoginScreen({
               />
               <div>
                 <p className="font-semibold text-white">
-                  Trusted Contacts &amp; 1-Tap SOS
+                  {t.login.feature1Title}
                 </p>
-                <p className="text-xs text-white/75">
-                  Instant emergency calling, SMS alerts, and SOS history logs.
-                </p>
+                <p className="text-xs text-white/75">{t.login.feature1Desc}</p>
               </div>
             </li>
             <li className="flex items-start gap-3">
@@ -80,12 +77,9 @@ export function LoginScreen({
               />
               <div>
                 <p className="font-semibold text-white">
-                  Smart Journey &amp; Vehicle Plate Scanner
+                  {t.login.feature2Title}
                 </p>
-                <p className="text-xs text-white/75">
-                  Live ETA check-ins and automatic cab/auto license plate
-                  capture.
-                </p>
+                <p className="text-xs text-white/75">{t.login.feature2Desc}</p>
               </div>
             </li>
             <li className="flex items-start gap-3">
@@ -95,11 +89,9 @@ export function LoginScreen({
               />
               <div>
                 <p className="font-semibold text-white">
-                  GPS Safety Map &amp; Deterrent Siren
+                  {t.login.feature3Title}
                 </p>
-                <p className="text-xs text-white/75">
-                  Saved safe zones, nearby police search, and 1-tap loud alarm.
-                </p>
+                <p className="text-xs text-white/75">{t.login.feature3Desc}</p>
               </div>
             </li>
           </ul>
@@ -108,17 +100,20 @@ export function LoginScreen({
         {/* Right Sign-In Action Panel */}
         <section className="lg:col-span-6 flex flex-col justify-between p-7 sm:p-10">
           <div className="space-y-6">
-            <div className="space-y-2">
+            <div className="flex items-start justify-between gap-3">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#3A112F] dark:text-[#E8C68E]">
-                <Shield className="h-4 w-4" aria-hidden="true" />
-                <span>Private Cloud Safety Vault</span>
+                <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t.login.vaultBadge}</span>
               </div>
+              <LanguageSwitcher variant="header" />
+            </div>
+
+            <div className="space-y-2">
               <h2 className="font-display text-2xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-                Sign in to Suraksh
+                {t.login.title}
               </h2>
               <p className="text-sm leading-relaxed text-[#6B5663] dark:text-[#CDB9C4]">
-                Use your Google account to sync your emergency contacts, medical
-                card, journeys, and safety places privately with Firestore.
+                {t.login.desc}
               </p>
             </div>
 
@@ -155,7 +150,7 @@ export function LoginScreen({
                     />
                   </svg>
                 )}
-                {isSigningIn ? "Signing in with Google..." : "Continue with Google"}
+                {isSigningIn ? t.login.signingInGoogle : t.login.continueGoogle}
               </button>
 
               <button
@@ -163,7 +158,7 @@ export function LoginScreen({
                 onClick={onContinueLocal}
                 className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-transparent px-5 py-2.5 text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] transition-colors"
               >
-                <span>Continue without account (Local Mode)</span>
+                <span>{t.login.continueLocal}</span>
                 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
@@ -172,25 +167,28 @@ export function LoginScreen({
           {/* Emergency Quick Dial Footer — Always Accessible Without Sign-In */}
           <div className="mt-8 border-t border-[#EDE3D4] dark:border-[#3E2036] pt-6">
             <p className="text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5]">
-              Immediate Emergency? Tap to call directly without signing in:
+              {t.login.emergencyHeading}
             </p>
             <div className="mt-3 grid grid-cols-3 gap-2.5">
-              {INDIA_HELPLINES.map((helpline) => (
-                <button
-                  key={helpline.number}
-                  type="button"
-                  onClick={() => dialPhoneNumber(helpline.number)}
-                  className="flex min-h-[48px] flex-col items-center justify-center rounded-xl border border-[#C81E1E]/30 bg-[#FDE8E8]/60 dark:bg-[#3A1015]/60 px-2 py-2 text-center hover:border-[#C81E1E] transition-colors"
-                >
-                  <span className="inline-flex items-center gap-1 font-mono-tabular text-sm font-bold text-[#991B1B] dark:text-[#FCA5A5]">
-                    <Phone className="h-3 w-3" aria-hidden="true" />
-                    {helpline.number}
-                  </span>
-                  <span className="mt-0.5 text-[11px] text-[#6B5663] dark:text-[#CDB9C4] truncate max-w-full">
-                    {helpline.title.split(" ")[0]}
-                  </span>
-                </button>
-              ))}
+              {INDIA_HELPLINES.map((helpline) => {
+                const localized = t.helplines[helpline.number];
+                return (
+                  <button
+                    key={helpline.number}
+                    type="button"
+                    onClick={() => dialPhoneNumber(helpline.number)}
+                    className="flex min-h-[48px] flex-col items-center justify-center rounded-xl border border-[#C81E1E]/30 bg-[#FDE8E8]/60 dark:bg-[#3A1015]/60 px-2 py-2 text-center hover:border-[#C81E1E] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-1 font-mono-tabular text-sm font-bold text-[#991B1B] dark:text-[#FCA5A5]">
+                      <Phone className="h-3 w-3" aria-hidden="true" />
+                      {helpline.number}
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-[#6B5663] dark:text-[#CDB9C4] truncate max-w-full">
+                      {(localized?.title ?? helpline.title).split(" ")[0]}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>

@@ -9,6 +9,7 @@ import {
   Phone,
   Shield,
 } from "lucide-react";
+import { LanguageSwitcher, useLanguage } from "../i18n";
 import { INDIA_HELPLINES } from "../types/suraksh";
 import {
   buildGoogleMapsPinUrl,
@@ -47,6 +48,7 @@ interface LiveLocationViewProps {
 }
 
 export function LiveLocationView({ token }: LiveLocationViewProps) {
+  const { t, meta } = useLanguage();
   const [data, setData] = useState<PublicLiveLocationPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
         if (!resp.ok) {
           setError(
             ("error" in json && json.error) ||
-              "This live-location link is invalid or has expired."
+              t.liveLocation.linkInvalidFallback
           );
           setLoading(false);
           return;
@@ -98,7 +100,7 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
         }
       } catch {
         if (!cancelled) {
-          setError("Unable to load live location right now.");
+          setError(t.liveLocation.linkInvalidFallback);
           setLoading(false);
         }
       }
@@ -108,7 +110,7 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
       cancelled = true;
       source?.close();
     };
-  }, [token]);
+  }, [token, t.liveLocation.linkInvalidFallback]);
 
   const handleAcknowledge = async (e: FormEvent) => {
     e.preventDefault();
@@ -163,34 +165,38 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
             </div>
             <div>
               <p className="font-display text-base font-bold leading-tight">
-                Suraksh
+                {t.common.brand}
               </p>
               <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                Emergency Live Location
+                {t.liveLocation.subtitle}
               </p>
             </div>
           </div>
-          {data && (
-            <span className="font-mono-tabular text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]">
-              {data.eventCode}
-            </span>
-          )}
+          <div className="flex items-center gap-2.5">
+            {data && (
+              <span className="hidden sm:inline font-mono-tabular text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]">
+                {data.eventCode}
+              </span>
+            )}
+            <LanguageSwitcher variant="header" />
+          </div>
         </header>
 
         {loading && (
           <div className="flex items-center justify-center gap-2.5 rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-10 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
             <Loader2 className="h-5 w-5 animate-spin text-[#3A112F] dark:text-[#E8C68E]" />
-            <span>Loading emergency alert...</span>
+            <span>{t.liveLocation.loading}</span>
           </div>
         )}
 
         {!loading && error && (
           <div className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6 space-y-2">
-            <h1 className="font-display text-lg font-bold">Link unavailable</h1>
+            <h1 className="font-display text-lg font-bold">
+              {t.liveLocation.linkUnavailable}
+            </h1>
             <p className="text-sm text-[#6B5663] dark:text-[#CDB9C4]">{error}</p>
             <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-              If you are concerned about the user, please call them directly or
-              dial 112.
+              {t.liveLocation.dialDirectAdvice}
             </p>
           </div>
         )}
@@ -199,7 +205,7 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
           <>
             {data.isTest && (
               <div className="rounded-2xl border border-[#B38034]/40 bg-[#F4EDE2] dark:bg-[#2E1426] px-4 py-3 text-xs font-semibold text-[#3A112F] dark:text-[#E8C68E]">
-                TEST ALERT — Generated in Suraksh Test Mode. Not a live emergency.
+                {t.liveLocation.testAlertBanner}
               </div>
             )}
 
@@ -225,14 +231,17 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
                 <div className="space-y-1 min-w-0">
                   <h1 className="font-display text-xl font-bold tracking-tight">
                     {isActive
-                      ? `${data.userName} · Alert Active`
-                      : `${data.userName} · Alert Resolved`}
+                      ? t.liveLocation.alertActive(data.userName)
+                      : t.liveLocation.alertResolved(data.userName)}
                   </h1>
                   <p className="text-xs text-[#6B5663] dark:text-[#FECACA]">
-                    {data.detectionTypeLabel} · Triggered{" "}
-                    {formatDateTimeShort(data.triggeredAtMillis)}
+                    {data.detectionTypeLabel} · {t.liveLocation.triggeredPrefix}{" "}
+                    {formatDateTimeShort(data.triggeredAtMillis, meta.locale)}
                     {!isActive && data.resolvedAtMillis > 0
-                      ? ` · Resolved ${formatTimeClock(data.resolvedAtMillis)}`
+                      ? ` · ${t.liveLocation.resolvedPrefix} ${formatTimeClock(
+                          data.resolvedAtMillis,
+                          meta.locale
+                        )}`
                       : ""}
                   </p>
                 </div>
@@ -246,19 +255,25 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
                   />
                   <div className="min-w-0 space-y-0.5">
                     <p className="font-semibold">{data.locationLabel}</p>
-                    {isActive && hasCoords && data.latitude !== null && data.longitude !== null && (
-                      <p className="font-mono-tabular text-xs text-[#6B5663] dark:text-[#FECACA]">
-                        {data.latitude.toFixed(5)}, {data.longitude.toFixed(5)}
-                        {data.accuracyMeters !== null
-                          ? ` · ±${data.accuracyMeters}m`
-                          : ""}
-                      </p>
-                    )}
+                    {isActive &&
+                      hasCoords &&
+                      data.latitude !== null &&
+                      data.longitude !== null && (
+                        <p className="font-mono-tabular text-xs text-[#6B5663] dark:text-[#FECACA]">
+                          {data.latitude.toFixed(5)}, {data.longitude.toFixed(5)}
+                          {data.accuracyMeters !== null
+                            ? ` · ±${data.accuracyMeters}m`
+                            : ""}
+                        </p>
+                      )}
                     {data.locationUpdatedAtMillis > 0 && (
                       <p className="text-xs text-[#6B5663] dark:text-[#FECACA]">
-                        Last updated{" "}
-                        {formatDateTimeShort(data.locationUpdatedAtMillis)}
-                        {isActive ? " · Updates automatically" : ""}
+                        {t.liveLocation.lastUpdatedPrefix}{" "}
+                        {formatDateTimeShort(
+                          data.locationUpdatedAtMillis,
+                          meta.locale
+                        )}
+                        {isActive ? ` · ${t.liveLocation.autoUpdates}` : ""}
                       </p>
                     )}
                   </div>
@@ -271,9 +286,13 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
                       aria-hidden="true"
                     />
                     <p>
-                      {data.bloodGroup ? `Blood Group: ${data.bloodGroup}` : ""}
+                      {data.bloodGroup
+                        ? `${t.profile.bloodGroupLabel} ${data.bloodGroup}`
+                        : ""}
                       {data.bloodGroup && data.medicalNote ? " · " : ""}
-                      {data.medicalNote ? `Note: ${data.medicalNote}` : ""}
+                      {data.medicalNote
+                        ? `${t.profile.medicalNoteLabel} ${data.medicalNote}`
+                        : ""}
                     </p>
                   </div>
                 )}
@@ -281,24 +300,34 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
 
               {isActive && (hasCoords || dialHref) && (
                 <div className="flex flex-wrap gap-2.5 pt-1">
-                  {hasCoords && data.latitude !== null && data.longitude !== null && (
-                    <a
-                      href={buildGoogleMapsPinUrl(data.latitude, data.longitude)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
-                    >
-                      <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Open in Google Maps
-                    </a>
-                  )}
+                  {hasCoords &&
+                    data.latitude !== null &&
+                    data.longitude !== null && (
+                      <a
+                        href={buildGoogleMapsPinUrl(
+                          data.latitude,
+                          data.longitude
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2.5 text-sm font-semibold text-white dark:text-[#280A20] whitespace-nowrap"
+                      >
+                        <ExternalLink
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        {t.liveLocation.openInMaps}
+                      </a>
+                    )}
                   {dialHref && (
                     <a
                       href={dialHref}
                       className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#C81E1E] px-4 py-2.5 text-sm font-semibold text-white whitespace-nowrap"
                     >
                       <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Call {data.userName.split(/\s+/)[0] || "User"}
+                      {t.liveLocation.callUser(
+                        data.userName.split(/\s+/)[0] || "User"
+                      )}
                     </a>
                   )}
                 </div>
@@ -308,7 +337,7 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
             {/* Contact Acknowledgement */}
             <section className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6 space-y-3">
               <h2 className="font-display text-base font-bold">
-                Emergency Acknowledgement
+                {t.liveLocation.ackTitle}
               </h2>
               {data.acknowledgementStatus === "ACKNOWLEDGED" ? (
                 <div className="flex items-start gap-2.5 text-sm text-[#166534] dark:text-[#86EFAC]">
@@ -318,11 +347,16 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
                   />
                   <div>
                     <p className="font-semibold">
-                      Confirmed by {data.acknowledgedByName || "Emergency Contact"}
+                      {t.liveLocation.ackConfirmedBy(
+                        data.acknowledgedByName || "Emergency Contact"
+                      )}
                     </p>
                     <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
                       {data.acknowledgedAtMillis > 0
-                        ? `${formatDateTimeShort(data.acknowledgedAtMillis)} · `
+                        ? `${formatDateTimeShort(
+                            data.acknowledgedAtMillis,
+                            meta.locale
+                          )} · `
                         : ""}
                       {data.acknowledgementNote}
                     </p>
@@ -331,21 +365,20 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
               ) : (
                 <form onSubmit={handleAcknowledge} className="space-y-3">
                   <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                    Confirm that you have seen this alert so Suraksh stops
-                    escalating to additional contacts.
+                    {t.liveLocation.ackHint}
                   </p>
                   <input
                     type="text"
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
-                    placeholder="Your name (e.g. Priya)"
+                    placeholder={t.liveLocation.ackNamePlaceholder}
                     className="w-full rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2.5 text-sm focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
                   />
                   <input
                     type="text"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="Optional note (e.g. Calling them now)"
+                    placeholder={t.liveLocation.ackNotePlaceholder}
                     className="w-full rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2.5 text-sm focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
                   />
                   {ackError && (
@@ -356,10 +389,13 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
                     disabled={isSubmittingAck}
                     className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#166534] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#14532D] disabled:opacity-60 whitespace-nowrap"
                   >
-                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden="true"
+                    />
                     {isSubmittingAck
-                      ? "Confirming..."
-                      : "Confirm I Received This Alert"}
+                      ? t.liveLocation.confirming
+                      : t.liveLocation.confirmBtn}
                   </button>
                 </form>
               )}
@@ -368,25 +404,26 @@ export function LiveLocationView({ token }: LiveLocationViewProps) {
             {/* Direct Emergency Services */}
             <section className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6 space-y-3">
               <p className="text-xs leading-relaxed text-[#6B5663] dark:text-[#CDB9C4]">
-                Emergency services have not been contacted automatically. If you
-                cannot reach {data.userName} and believe they are in danger,
-                call directly:
+                {t.liveLocation.emergencyDisclaimer(data.userName)}
               </p>
               <div className="grid grid-cols-3 gap-2.5">
-                {INDIA_HELPLINES.map((h) => (
-                  <a
-                    key={h.number}
-                    href={`tel:${h.number}`}
-                    className="flex flex-col items-center justify-center rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-2 py-3 text-center hover:border-[#3A112F] dark:hover:border-[#E8C68E]"
-                  >
-                    <span className="font-mono-tabular text-lg font-bold text-[#3A112F] dark:text-[#E8C68E]">
-                      {h.number}
-                    </span>
-                    <span className="text-[11px] text-[#6B5663] dark:text-[#CDB9C4]">
-                      {h.title}
-                    </span>
-                  </a>
-                ))}
+                {INDIA_HELPLINES.map((h) => {
+                  const localized = t.helplines[h.number];
+                  return (
+                    <a
+                      key={h.number}
+                      href={`tel:${h.number}`}
+                      className="flex flex-col items-center justify-center rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-2 py-3 text-center hover:border-[#3A112F] dark:hover:border-[#E8C68E]"
+                    >
+                      <span className="font-mono-tabular text-lg font-bold text-[#3A112F] dark:text-[#E8C68E]">
+                        {h.number}
+                      </span>
+                      <span className="text-[11px] text-[#6B5663] dark:text-[#CDB9C4]">
+                        {localized?.title ?? h.title}
+                      </span>
+                    </a>
+                  );
+                })}
               </div>
             </section>
           </>

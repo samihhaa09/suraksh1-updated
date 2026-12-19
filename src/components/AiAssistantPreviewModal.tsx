@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CheckCircle2, Loader2, Send, Volume2, VolumeX, X } from "lucide-react";
+import { useLanguage } from "../i18n";
 import {
   callAssistantPreview,
   type AssistantPreviewTurn,
@@ -18,13 +19,6 @@ interface AiAssistantPreviewModalProps {
   primaryContact: EmergencyContact | null;
 }
 
-const QUICK_PROMPTS = [
-  { label: "What happened?", text: "What happened?" },
-  { label: "Where are they?", text: "Where are they?" },
-  { label: "Are they injured?", text: "Are they injured?" },
-  { label: "Press 1: Acknowledge", text: "1" },
-];
-
 export function AiAssistantPreviewModal({
   isOpen,
   onClose,
@@ -32,6 +26,7 @@ export function AiAssistantPreviewModal({
   deviceLocation,
   primaryContact,
 }: AiAssistantPreviewModalProps) {
+  const { t, meta } = useLanguage();
   const [turns, setTurns] = useState<AssistantPreviewTurn[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -67,13 +62,13 @@ export function AiAssistantPreviewModal({
       try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = "en-IN";
+        utterance.lang = meta.locale;
         window.speechSynthesis.speak(utterance);
       } catch {
         // Ignore speech synthesis errors
       }
     },
-    [speakReplies, supportsSpeech]
+    [meta.locale, speakReplies, supportsSpeech]
   );
 
   useEffect(() => {
@@ -174,10 +169,10 @@ export function AiAssistantPreviewModal({
               id="ai-preview-title"
               className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]"
             >
-              AI Emergency Assistant Preview
+              {t.aiPreview.title}
             </h2>
             <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-              Preview only · No phone call or SMS is placed
+              {t.aiPreview.subtitle}
             </p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
@@ -205,7 +200,7 @@ export function AiAssistantPreviewModal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close preview"
+              aria-label={t.common.close}
               className="flex h-9 w-9 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426]"
             >
               <X className="h-5 w-5" />
@@ -217,7 +212,7 @@ export function AiAssistantPreviewModal({
           {acknowledged && (
             <div className="flex items-center gap-2 rounded-2xl bg-[#DCFCE7] dark:bg-[#132A1C] px-3.5 py-2.5 text-xs font-medium text-[#166534] dark:text-[#86EFAC]">
               <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Acknowledged · {ackSummary}</span>
+              <span>{t.aiPreview.acknowledgedPrefix} {ackSummary}</span>
             </div>
           )}
 
@@ -230,7 +225,7 @@ export function AiAssistantPreviewModal({
             >
               <span className="mb-1 text-[11px] font-medium text-[#6B5663] dark:text-[#CDB9C4]">
                 {turn.speaker === "assistant"
-                  ? "Suraksh AI Assistant"
+                  ? t.aiPreview.assistantSpeaker
                   : snapshot.contactName}
               </span>
               <div
@@ -248,7 +243,7 @@ export function AiAssistantPreviewModal({
           {isLoading && (
             <div className="flex items-center gap-2 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span>Generating grounded reply...</span>
+              <span>{t.aiPreview.generating}</span>
             </div>
           )}
 
@@ -262,9 +257,14 @@ export function AiAssistantPreviewModal({
 
         <div className="border-t border-[#EDE3D4] dark:border-[#3E2036] px-5 py-3.5 space-y-3">
           <div className="flex flex-wrap gap-1.5">
-            {QUICK_PROMPTS.map((q) => (
+            {[
+              { label: t.aiPreview.quickPrompts.whatHappened, text: "What happened?" },
+              { label: t.aiPreview.quickPrompts.whereAreThey, text: "Where are they?" },
+              { label: t.aiPreview.quickPrompts.areTheyInjured, text: "Are they injured?" },
+              { label: t.aiPreview.quickPrompts.press1, text: "1" },
+            ].map((q) => (
               <button
-                key={q.label}
+                key={q.text}
                 type="button"
                 disabled={isLoading}
                 onClick={() => void sendMessage(q.text)}
@@ -280,7 +280,7 @@ export function AiAssistantPreviewModal({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Reply as the emergency contact..."
+              placeholder={t.aiPreview.inputPlaceholder}
               className="min-h-[42px] flex-1 rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2 text-sm text-[#21121B] dark:text-[#FAF3EB] focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
             />
             <button

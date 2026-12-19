@@ -20,13 +20,10 @@ import {
 import type { User } from "firebase/auth";
 import { AutoSosSettingsCard } from "../components/AutoSosSettingsCard";
 import { PWAInstallCard } from "../components/PWAInstallPrompt";
+import { LanguageSwitcher, useLanguage } from "../i18n";
 import { buildLiveLocationShareUrl } from "../services/autoSosApi";
 import {
-  CALL_STATUS_LABELS,
-  DETECTION_TYPE_LABELS,
-  SOS_CALL_TARGET_LABELS,
   type AutoSosSettings,
-  type CallAttemptStatus,
   type EmergencyContact,
   type ResolvedSosTarget,
   type SafetyPreferences,
@@ -110,6 +107,7 @@ export function ProfileScreen({
   onSelectSosTarget,
   onClearAllData,
 }: ProfileScreenProps) {
+  const { t, meta } = useLanguage();
   const [editOpen, setEditOpen] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
@@ -153,11 +151,10 @@ export function ProfileScreen({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-          Profile &amp; Safety Settings
+          {t.profile.title}
         </h1>
         <p className="mt-1 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-          Configure your cloud backup, medical identity, 1-tap SOS call target,
-          and alert preferences.
+          {t.profile.subtitle}
         </p>
       </div>
 
@@ -176,15 +173,17 @@ export function ProfileScreen({
           <div className="min-w-0">
             <h2 className="font-display text-base font-bold text-[#21121B] dark:text-[#FAF3EB]">
               {authUser
-                ? `Cloud Sync Active · ${authUser.email || authUser.displayName || "Google Account"}`
-                : "Firebase Firestore Cloud Backup"}
+                ? t.profile.cloudSyncActive(
+                    authUser.email || authUser.displayName || "Google"
+                  )
+                : t.profile.cloudBackupTitle}
             </h2>
             <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
               {authUser
                 ? isCloudReady
-                  ? "Contacts, journeys, safety places, SOS logs, and profile sync across devices."
-                  : "Connecting to your private Firestore vault..."
-                : "Sign in with Google to save and sync your safety records across devices."}
+                  ? t.profile.cloudReadyDesc
+                  : t.profile.cloudConnectingDesc
+                : t.profile.cloudSignedOutDesc}
             </p>
           </div>
         </div>
@@ -196,7 +195,7 @@ export function ProfileScreen({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] px-4 py-2 text-xs font-semibold text-[#21121B] dark:text-[#FAF3EB] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] whitespace-nowrap"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            Sign Out
+            {t.common.signOut}
           </button>
         ) : (
           <button
@@ -206,12 +205,14 @@ export function ProfileScreen({
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-xs font-semibold text-white dark:text-[#280A20] disabled:opacity-60 whitespace-nowrap"
           >
             <LogIn className="h-4 w-4" aria-hidden="true" />
-            {isSigningIn ? "Signing in..." : "Sign in with Google"}
+            {isSigningIn ? t.common.signingIn : t.common.signInWithGoogle}
           </button>
         )}
       </section>
 
       <PWAInstallCard />
+
+      <LanguageSwitcher variant="card" />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left Column: Identity Card + 1-Tap SOS Target */}
@@ -228,10 +229,12 @@ export function ProfileScreen({
                 />
                 <div className="min-w-0 space-y-1">
                   <h2 className="truncate font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-                    {isConfigured ? profile.name || "Your Profile" : "Set Up Your Profile"}
+                    {isConfigured
+                      ? profile.name || t.profile.yourProfileFallback
+                      : t.profile.setUpProfileTitle}
                   </h2>
                   <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                    {profile.phone || "Add phone number"}
+                    {profile.phone || t.profile.addPhoneHint}
                     {locationText ? ` · ${locationText}` : ""}
                   </p>
                 </div>
@@ -243,7 +246,7 @@ export function ProfileScreen({
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#F4EDE2] dark:bg-[#2E1426] px-3.5 py-2 text-xs font-semibold text-[#3A112F] dark:text-[#E8C68E] whitespace-nowrap"
               >
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                Edit Profile
+                {t.profile.editProfileBtn}
               </button>
             </div>
 
@@ -256,7 +259,7 @@ export function ProfileScreen({
                       aria-hidden="true"
                     />
                     <span className="text-[#6B5663] dark:text-[#CDB9C4]">
-                      Blood Group:
+                      {t.profile.bloodGroupLabel}
                     </span>
                     <span className="font-semibold text-[#21121B] dark:text-[#FAF3EB]">
                       {profile.bloodGroup}
@@ -265,7 +268,7 @@ export function ProfileScreen({
                 )}
                 {profile.medicalNote && (
                   <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                    Medical Note:{" "}
+                    {t.profile.medicalNoteLabel}{" "}
                     <span className="text-[#21121B] dark:text-[#FAF3EB]">
                       {profile.medicalNote}
                     </span>
@@ -283,10 +286,10 @@ export function ProfileScreen({
               </div>
               <div>
                 <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-                  1-Tap SOS Call Target
+                  {t.profile.sosTargetTitle}
                 </h2>
                 <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                  Currently set to{" "}
+                  {t.profile.sosTargetCurrent}{" "}
                   <span className="font-semibold text-[#21121B] dark:text-[#FAF3EB]">
                     {resolvedSosTarget.fullLabel}
                   </span>
@@ -317,7 +320,7 @@ export function ProfileScreen({
                         : "border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] text-[#21121B] dark:text-[#FAF3EB]"
                     }`}
                   >
-                    {SOS_CALL_TARGET_LABELS[target]}
+                    {t.enums.sosTarget[target]}
                   </button>
                 );
               })}
@@ -329,11 +332,11 @@ export function ProfileScreen({
                   htmlFor="specific-sos-contact"
                   className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Choose Contact for 1-Tap SOS
+                  {t.profile.chooseContactLabel}
                 </label>
                 {contacts.length === 0 ? (
                   <p className="text-xs text-[#B45309] dark:text-[#FCD34D]">
-                    Add a trusted contact first to select them here.
+                    {t.profile.addContactFirstWarning}
                   </p>
                 ) : (
                   <select
@@ -376,8 +379,8 @@ export function ProfileScreen({
           {/* Preferences */}
           <section className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] divide-y divide-[#EDE3D4] dark:divide-[#3E2036]">
             <PreferenceRow
-              title="Rich Velvet Night Theme (Dark Mode)"
-              subtitle="Switch between Warm Cream daylight and Velvet Night surfaces."
+              title={t.profile.darkModeTitle}
+              subtitle={t.profile.darkModeSubtitle}
               icon={<Moon className="h-5 w-5" />}
               checked={preferences.darkMode}
               onToggle={(val) =>
@@ -385,8 +388,8 @@ export function ProfileScreen({
               }
             />
             <PreferenceRow
-              title="Haptic Feedback"
-              subtitle="Vibration cue when confirming SOS, siren, or safe check-in."
+              title={t.profile.hapticTitle}
+              subtitle={t.profile.hapticSubtitle}
               icon={<Vibrate className="h-5 w-5" />}
               checked={preferences.hapticFeedbackEnabled}
               onToggle={(val) =>
@@ -397,8 +400,8 @@ export function ProfileScreen({
               }
             />
             <PreferenceRow
-              title="Silent SOS Mode"
-              subtitle="Trigger SOS discreetly without audible confirmation cues."
+              title={t.profile.silentSosTitle}
+              subtitle={t.profile.silentSosSubtitle}
               icon={<BellOff className="h-5 w-5" />}
               checked={preferences.silentSosMode}
               onToggle={(val) =>
@@ -406,8 +409,8 @@ export function ProfileScreen({
               }
             />
             <PreferenceRow
-              title="Auto-Share Location on Journey"
-              subtitle="Automatically arm live location sharing when a commute begins."
+              title={t.profile.autoShareTitle}
+              subtitle={t.profile.autoShareSubtitle}
               icon={<Share2 className="h-5 w-5" />}
               checked={preferences.autoShareOnJourney}
               onToggle={(val) =>
@@ -418,8 +421,8 @@ export function ProfileScreen({
               }
             />
             <PreferenceRow
-              title="Night Check-In Reminder"
-              subtitle="Highlight check-in prompts for late-evening commutes."
+              title={t.profile.nightReminderTitle}
+              subtitle={t.profile.nightReminderSubtitle}
               icon={<Shield className="h-5 w-5" />}
               checked={preferences.nightCheckInReminder}
               onToggle={(val) =>
@@ -434,20 +437,20 @@ export function ProfileScreen({
           {/* Emergency Event History */}
           <section className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6">
             <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-              Emergency Event History
+              {t.profile.eventHistoryTitle}
             </h2>
             {sosEvents.length === 0 ? (
               <p className="mt-2 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-                No emergency events recorded yet.
+                {t.profile.eventHistoryEmpty}
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-[#EDE3D4] dark:divide-[#3E2036]">
                 {sosEvents.map((event) => {
                   const eventKey = event.docId || event.id;
                   const detectionLabel =
-                    DETECTION_TYPE_LABELS[event.detectionType ?? "MANUAL_SOS"];
+                    t.enums.detectionType[event.detectionType ?? "MANUAL_SOS"];
                   const callLabel =
-                    CALL_STATUS_LABELS[event.callStatus ?? "NOT_APPLICABLE"];
+                    t.enums.callStatus[event.callStatus ?? "NOT_APPLICABLE"];
                   const attempts = sosCallAttempts
                     .filter((a) => a.eventDocId === eventKey)
                     .sort((a, b) => a.priorityRank - b.priorityRank);
@@ -457,10 +460,10 @@ export function ProfileScreen({
                       : "";
                   const sharingText =
                     event.locationSharingStatus === "ACTIVE"
-                      ? "Active"
+                      ? t.common.active
                       : event.locationSharingStatus === "UNAVAILABLE"
-                      ? "Unavailable"
-                      : "Stopped";
+                      ? t.common.unavailable
+                      : t.common.stopped;
 
                   return (
                     <li
@@ -483,41 +486,41 @@ export function ProfileScreen({
                           )}
                           {event.id} ·{" "}
                           {event.isActive
-                            ? "Active"
-                            : `Resolved${
+                            ? t.common.active
+                            : `${t.common.resolved}${
                                 event.resolvedAtMillis
-                                  ? ` (${formatTimeClock(event.resolvedAtMillis)})`
+                                  ? ` (${formatTimeClock(event.resolvedAtMillis, meta.locale)})`
                                   : ""
                               }`}
                         </span>
                         <span className="font-mono-tabular text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                          {formatDateTimeShort(event.triggeredAtMillis)}
+                          {formatDateTimeShort(event.triggeredAtMillis, meta.locale)}
                         </span>
                       </div>
 
                       <p className="text-xs font-medium text-[#21121B] dark:text-[#FAF3EB]">
                         {detectionLabel}
-                        {event.isTest ? " · Test" : ""}
+                        {event.isTest ? ` · ${t.profile.testTag}` : ""}
                         {event.confidenceScore && event.confidenceScore > 0
-                          ? ` · ${event.confidenceScore}% confidence`
+                          ? ` · ${t.profile.confidenceTag(event.confidenceScore)}`
                           : ""}
                       </p>
 
                       <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                        Call: {callLabel} · Answered:{" "}
-                        {event.answeredByName || "None"} · Acknowledgement:{" "}
+                        {t.profile.callPrefix} {callLabel} · {t.profile.answeredPrefix}{" "}
+                        {event.answeredByName || t.common.none} · {t.profile.ackPrefix}{" "}
                         {event.acknowledgementStatus === "ACKNOWLEDGED"
-                          ? `Confirmed by ${event.acknowledgedByName || "contact"}`
-                          : "None"}
+                          ? t.profile.confirmedBy(event.acknowledgedByName || "")
+                          : t.common.none}
                       </p>
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
                         <span>
-                          Location sharing: {sharingText}
+                          {t.profile.locationSharingPrefix} {sharingText}
                           {event.locationUpdatedAtMillis
-                            ? ` (updated ${formatTimeClock(
-                                event.locationUpdatedAtMillis
-                              )})`
+                            ? ` ${t.profile.updatedParen(
+                                formatTimeClock(event.locationUpdatedAtMillis, meta.locale)
+                              )}`
                             : ""}
                         </span>
                         {liveUrl && (
@@ -529,7 +532,7 @@ export function ProfileScreen({
                               className="inline-flex items-center gap-1 font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline"
                             >
                               <Link2 className="h-3 w-3" aria-hidden="true" />
-                              Copy link
+                              {t.common.copyLink}
                             </button>
                             <a
                               href={liveUrl}
@@ -541,14 +544,14 @@ export function ProfileScreen({
                                 className="h-3 w-3"
                                 aria-hidden="true"
                               />
-                              Open
+                              {t.common.open}
                             </a>
                           </>
                         )}
                       </div>
 
                       <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                        Location: {event.locationLabel}
+                        {t.profile.locationPrefix} {event.locationLabel}
                       </p>
 
                       {event.providerSummary && (
@@ -567,9 +570,9 @@ export function ProfileScreen({
                               <span className="font-mono-tabular font-semibold text-[#21121B] dark:text-[#FAF3EB]">
                                 #{att.priorityRank}
                               </span>{" "}
-                              {att.contactName} · {formatAttemptStatus(att.status)}
-                              {att.smsSent ? " · SMS sent" : ""}
-                              {att.acknowledged ? " · Acknowledged" : ""}
+                              {att.contactName} · {t.enums.attemptStatus[att.status]}
+                              {att.smsSent ? ` · ${t.profile.smsSent}` : ""}
+                              {att.acknowledged ? ` · ${t.profile.acknowledgedTag}` : ""}
                               {att.durationSeconds > 0
                                 ? ` · ${att.durationSeconds}s`
                                 : ""}
@@ -591,7 +594,7 @@ export function ProfileScreen({
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#C81E1E]/40 px-4 py-3 text-sm font-semibold text-[#C81E1E] hover:bg-[#FDE8E8] dark:hover:bg-[#3A1015] transition-colors"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            Clear All Local App Data
+            {t.profile.clearAllBtn}
           </button>
         </div>
       </div>
@@ -610,12 +613,12 @@ export function ProfileScreen({
                 id="profile-modal-title"
                 className="font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]"
               >
-                Your Profile
+                {t.profile.editModalTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditOpen(false)}
-                aria-label="Close modal"
+                aria-label={t.common.close}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4]"
               >
                 <X className="h-5 w-5" />
@@ -625,14 +628,14 @@ export function ProfileScreen({
             <form onSubmit={handleSaveProfile} className="mt-4 space-y-3">
               <InputField
                 id="profile-name"
-                label="Full Name"
+                label={t.profile.fullNameLabel}
                 value={name}
                 onChange={setName}
                 placeholder="e.g. Ananya Sharma"
               />
               <InputField
                 id="profile-phone"
-                label="Mobile Number"
+                label={t.profile.mobileLabel}
                 value={phone}
                 onChange={setPhone}
                 placeholder="+91 98XXX XXXXX"
@@ -640,14 +643,14 @@ export function ProfileScreen({
               <div className="grid grid-cols-2 gap-3">
                 <InputField
                   id="profile-neighborhood"
-                  label="Neighborhood"
+                  label={t.profile.neighborhoodLabel}
                   value={neighborhood}
                   onChange={setNeighborhood}
                   placeholder="Indiranagar"
                 />
                 <InputField
                   id="profile-city"
-                  label="City"
+                  label={t.profile.cityLabel}
                   value={city}
                   onChange={setCity}
                   placeholder="Bengaluru"
@@ -655,17 +658,17 @@ export function ProfileScreen({
               </div>
               <InputField
                 id="profile-blood"
-                label="Blood Group"
+                label={t.profile.bloodGroupLabel}
                 value={bloodGroup}
                 onChange={setBloodGroup}
                 placeholder="O+"
               />
               <InputField
                 id="profile-medical"
-                label="Medical / Allergy Note"
+                label={t.profile.medicalInputLabel}
                 value={medicalNote}
                 onChange={setMedicalNote}
-                placeholder="Allergies or emergency notes"
+                placeholder={t.profile.medicalNoteLabel}
               />
 
               <div className="flex items-center justify-end gap-3 pt-3">
@@ -674,13 +677,13 @@ export function ProfileScreen({
                   onClick={() => setEditOpen(false)}
                   className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   className="min-h-[44px] rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-5 py-2 text-sm font-semibold text-white dark:text-[#280A20]"
                 >
-                  Save Profile
+                  {t.profile.saveProfileBtn}
                 </button>
               </div>
             </form>
@@ -701,11 +704,10 @@ export function ProfileScreen({
               id="clear-modal-title"
               className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]"
             >
-              Clear All Local Data?
+              {t.profile.clearModalTitle}
             </h2>
             <p className="mt-2 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-              This permanently deletes your saved contacts, trips, saved safety
-              places, SOS history, and profile from this browser.
+              {t.profile.clearModalDesc}
             </p>
             <div className="mt-5 flex items-center justify-end gap-3">
               <button
@@ -713,7 +715,7 @@ export function ProfileScreen({
                 onClick={() => setClearConfirmOpen(false)}
                 className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
               >
-                Cancel
+                {t.common.cancel}
               </button>
               <button
                 type="button"
@@ -723,7 +725,7 @@ export function ProfileScreen({
                 }}
                 className="min-h-[44px] rounded-xl bg-[#C81E1E] px-5 py-2 text-sm font-semibold text-white"
               >
-                Clear Data
+                {t.profile.clearConfirmBtn}
               </button>
             </div>
           </div>
@@ -731,37 +733,6 @@ export function ProfileScreen({
       )}
     </div>
   );
-}
-
-function formatAttemptStatus(status: CallAttemptStatus): string {
-  switch (status) {
-    case "QUEUED":
-      return "Queued";
-    case "INITIATING":
-      return "Dialing";
-    case "RINGING":
-      return "Ringing";
-    case "IN_PROGRESS":
-      return "In progress";
-    case "ANSWERED":
-      return "Answered";
-    case "COMPLETED":
-      return "Completed";
-    case "ACKNOWLEDGED":
-      return "Acknowledged";
-    case "NO_ANSWER":
-      return "No answer";
-    case "BUSY":
-      return "Busy";
-    case "FAILED":
-      return "Failed";
-    case "CANCELED":
-      return "Canceled";
-    case "UNCONFIGURED":
-      return "Not configured";
-    case "SKIPPED_BLOCKED":
-      return "Skipped";
-  }
 }
 
 function PreferenceRow({

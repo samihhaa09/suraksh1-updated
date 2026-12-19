@@ -5,6 +5,7 @@ import { AutoSosCountdownModal } from "./components/AutoSosCountdownModal";
 import { OfflineIndicator } from "./components/PWAInstallPrompt";
 import { TopNav } from "./components/TopNav";
 import { useSurakshStore } from "./hooks/useSurakshStore";
+import { useLanguage } from "./i18n";
 import { ContactsScreen } from "./screens/ContactsScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { JourneyScreen } from "./screens/JourneyScreen";
@@ -13,18 +14,15 @@ import { LoginScreen } from "./screens/LoginScreen";
 import { MapScreen } from "./screens/MapScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
 import { buildLiveLocationShareUrl } from "./services/autoSosApi";
-import {
-  TRANSPORT_MODE_LABELS,
-  type EmergencyContact,
-  type PlateCapture,
-  type SafeHerDestination,
-  type SafetyPlace,
-  type SmartJourney,
+import type {
+  EmergencyContact,
+  PlateCapture,
+  SafeHerDestination,
+  SafetyPlace,
+  SmartJourney,
 } from "./types/suraksh";
 import {
-  buildCheckInText,
   buildGoogleMapsPinUrl,
-  buildSosMessageText,
   dialPhoneNumber,
   getSmsTargets,
   launchSmsComposer,
@@ -69,6 +67,7 @@ function getInitialTabFromUrl(): SafeHerDestination {
 }
 
 function SurakshMainApp() {
+  const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState<SafeHerDestination>(
     getInitialTabFromUrl
   );
@@ -103,14 +102,19 @@ function SurakshMainApp() {
     ]
       .filter(Boolean)
       .join(", ");
-    const baseMsg = buildSosMessageText(
-      store.userProfile.name,
-      store.deviceLocation,
-      fallbackPlace
-    );
+    const sender = store.userProfile.name.trim() || "Me";
+    const placeText =
+      store.deviceLocation?.addressLabel || fallbackPlace || "Current location";
+    const pinUrl = store.deviceLocation
+      ? buildGoogleMapsPinUrl(
+          store.deviceLocation.latitude,
+          store.deviceLocation.longitude
+        )
+      : null;
+    const baseMsg = t.messages.sosSmsBody(sender, placeText, pinUrl);
     const liveToken = store.activeSosEvent?.liveShareToken;
     const msg = liveToken
-      ? `${baseMsg}\nSecure Live Location: ${buildLiveLocationShareUrl(liveToken)}`
+      ? `${baseMsg}\n${buildLiveLocationShareUrl(liveToken)}`
       : baseMsg;
     const recipients = getSmsTargets(store.contacts);
     launchSmsComposer(recipients, msg);
@@ -123,46 +127,54 @@ function SurakshMainApp() {
     const liveUrl = liveToken ? buildLiveLocationShareUrl(liveToken) : "";
     const parts: string[] = [
       loc
-        ? `Live location shared by ${sender} via Suraksh: ${
+        ? `${t.common.brand} — ${sender}: ${
             loc.addressLabel
           } (${buildGoogleMapsPinUrl(loc.latitude, loc.longitude)})`
-        : `Safety update from ${sender} via Suraksh.`,
+        : `${t.common.brand} — ${sender}`,
     ];
     if (liveUrl) {
-      parts.push(`Live tracking link: ${liveUrl}`);
+      parts.push(liveUrl);
     }
-    const result = await shareTextOrCopy("Suraksh Live Location", parts.join("\n"));
+    const result = await shareTextOrCopy(t.common.brand, parts.join("\n"));
     if (result === "copied") {
-      store.showBanner("Location details copied to clipboard.");
+      store.showBanner(t.messages.locationCopied);
     } else if (result === "failed") {
-      store.showBanner("Unable to share location on this browser.");
+      store.showBanner(t.messages.locationShareFailed);
     }
   };
 
   const handleCopyLiveLink = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
-      store.showBanner("Live-location link copied to clipboard.");
+      store.showBanner(t.messages.liveLinkCopied);
       return;
     } catch {
       // Fallback to shareTextOrCopy
     }
-    const result = await shareTextOrCopy("Suraksh Live Location", url);
+    const result = await shareTextOrCopy(t.common.brand, url);
     if (result === "copied") {
-      store.showBanner("Live-location link copied to clipboard.");
+      store.showBanner(t.messages.liveLinkCopied);
     } else if (result === "failed") {
-      store.showBanner("Unable to copy link on this browser.");
+      store.showBanner(t.messages.liveLinkCopyFailed);
     }
   };
 
   const handleSendCheckIn = (contact: EmergencyContact) => {
+    const sender = store.userProfile.name.trim() || "Me";
     const tripSummary = store.activeJourney
       ? `${store.activeJourney.origin} → ${store.activeJourney.destination}`
       : undefined;
-    const msg = buildCheckInText(
-      store.userProfile.name,
-      store.deviceLocation,
-      tripSummary
+    const pinUrl = store.deviceLocation
+      ? buildGoogleMapsPinUrl(
+          store.deviceLocation.latitude,
+          store.deviceLocation.longitude
+        )
+      : null;
+    const msg = t.messages.checkInSmsBody(
+      sender,
+      tripSummary,
+      store.deviceLocation?.addressLabel,
+      pinUrl
     );
     launchSmsComposer([contact.phone], msg);
   };
@@ -170,54 +182,51 @@ function SurakshMainApp() {
   const handleShareActiveTrip = async (journey: SmartJourney) => {
     const sender = store.userProfile.name.trim() || "Me";
     const lines = [
-      `Suraksh Smart Journey Update from ${sender}`,
-      `Route: ${journey.origin} → ${journey.destination}`,
-      `Mode: ${TRANSPORT_MODE_LABELS[journey.transportMode]}`,
+      `${t.common.brand} — ${t.home.smartJourney} (${sender})`,
+      `${journey.origin} → ${journey.destination}`,
+      t.enums.transport[journey.transportMode],
     ];
     if (journey.vehicleNumber) {
-      lines.push(`Vehicle Plate: ${journey.vehicleNumber}`);
+      lines.push(t.journey.platePrefix(journey.vehicleNumber));
     }
     if (store.deviceLocation) {
       lines.push(
-        `Current GPS: ${buildGoogleMapsPinUrl(
+        buildGoogleMapsPinUrl(
           store.deviceLocation.latitude,
           store.deviceLocation.longitude
-        )}`
+        )
       );
     }
-    const result = await shareTextOrCopy(
-      "Suraksh Active Trip",
-      lines.join("\n")
-    );
+    const result = await shareTextOrCopy(t.home.smartJourney, lines.join("\n"));
     if (result === "copied") {
-      store.showBanner("Active trip details copied to clipboard.");
+      store.showBanner(t.messages.tripCopied);
     }
   };
 
   const handleSharePlateCapture = async (capture: PlateCapture) => {
     const sender = store.userProfile.name.trim() || "Me";
     const lines = [
-      `Suraksh Vehicle Safety Capture (${sender})`,
-      `Vehicle Plate: ${capture.plateNumber || "See attached photo"}`,
+      `${t.common.brand} (${sender})`,
+      t.journey.platePrefix(capture.plateNumber || t.journey.plateNotSet),
     ];
     if (capture.journeySummary) {
-      lines.push(`Trip: ${capture.journeySummary}`);
+      lines.push(capture.journeySummary);
     }
     if (store.deviceLocation) {
       lines.push(
-        `GPS Pin: ${buildGoogleMapsPinUrl(
+        buildGoogleMapsPinUrl(
           store.deviceLocation.latitude,
           store.deviceLocation.longitude
-        )}`
+        )
       );
     }
     const result = await shareImageDataUrlAndText(
       capture.imageDataUrl,
-      "Suraksh Vehicle Plate Capture",
+      t.journey.scannerTitle,
       lines.join("\n")
     );
     if (result === "copied") {
-      store.showBanner("Vehicle plate details copied to clipboard.");
+      store.showBanner(t.messages.plateCopied);
     }
   };
 
@@ -250,7 +259,7 @@ function SurakshMainApp() {
       <div className="min-h-screen bg-[#FAF6F0] dark:bg-[#160812] text-[#21121B] dark:text-[#FAF3EB] flex items-center justify-center p-6">
         <div className="flex items-center gap-3 text-sm font-medium text-[#6B5663] dark:text-[#CDB9C4]">
           <Loader2 className="h-5 w-5 animate-spin text-[#3A112F] dark:text-[#E8C68E]" />
-          <span>Loading Suraksh...</span>
+          <span>{t.common.loading}</span>
         </div>
       </div>
     );
@@ -296,7 +305,7 @@ function SurakshMainApp() {
             <button
               type="button"
               onClick={store.clearStatusBanner}
-              aria-label="Dismiss message"
+              aria-label={t.common.dismissMessage}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-white/10 dark:hover:bg-black/10"
             >
               <X className="h-4 w-4" />
@@ -339,7 +348,7 @@ function SurakshMainApp() {
             onToggleLocationSharing={store.toggleLocationSharing}
             onNavigate={setActiveTab}
             onDialHelpline={(num) => {
-              store.showBanner(`Dialing helpline ${num}...`);
+              store.showBanner(t.messages.dialingHelpline(num));
               dialPhoneNumber(num);
             }}
           />
@@ -450,10 +459,8 @@ function SurakshMainApp() {
 
       <footer className="hidden md:block border-t border-[#E3D6C5] dark:border-[#5B3650] py-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 text-xs text-[#6B5663] dark:text-[#CDB9C4] sm:px-6 lg:px-8">
-          <span>Suraksh · Personal Safety &amp; Emergency Assistance</span>
-          <span>
-            Emergency Helplines: 112 National · 1091 Women · 181 Sakhi
-          </span>
+          <span>{t.common.footerTagline}</span>
+          <span>{t.common.footerHelplines}</span>
         </div>
       </footer>
     </div>

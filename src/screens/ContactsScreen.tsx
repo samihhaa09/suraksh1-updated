@@ -9,6 +9,7 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { useLanguage } from "../i18n";
 import type { EmergencyContact } from "../types/suraksh";
 
 interface ContactsScreenProps {
@@ -36,6 +37,7 @@ export function ContactsScreen({
   onCallContact,
   onSendCheckIn,
 }: ContactsScreenProps) {
+  const { t } = useLanguage();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingContact, setEditingContact] = useState<EmergencyContact | null>(
     null
@@ -88,12 +90,12 @@ export function ContactsScreen({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#21121B] dark:text-[#FAF3EB]">
-            Trusted Contacts
+            {t.contacts.title}
           </h1>
           <p className="mt-1 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
             {contacts.length === 0
-              ? "Add family members or friends to receive instant SOS calls and check-in messages."
-              : `${contacts.length} saved · ${autoShareCount} included in SOS & location SMS`}
+              ? t.contacts.emptySubtitle
+              : t.contacts.summaryCount(contacts.length, autoShareCount)}
           </p>
         </div>
 
@@ -103,7 +105,7 @@ export function ContactsScreen({
           className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-[#3A112F] dark:bg-[#E8C68E] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#280A20] hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          Add Contact
+          {t.contacts.addContact}
         </button>
       </div>
 
@@ -113,11 +115,10 @@ export function ContactsScreen({
             <UserPlus className="h-7 w-7" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-display text-lg font-semibold text-[#21121B] dark:text-[#FAF3EB]">
-            No Trusted Contacts Yet
+            {t.contacts.noContactsTitle}
           </h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-            Add a primary emergency contact so your 1-tap SOS button can dial
-            them immediately and share your live GPS pin.
+            {t.contacts.noContactsDesc}
           </p>
           <button
             type="button"
@@ -125,7 +126,7 @@ export function ContactsScreen({
             className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-5 py-2.5 text-sm font-semibold text-white dark:text-[#280A20]"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            Add First Contact
+            {t.contacts.addFirstContact}
           </button>
         </div>
       ) : (
@@ -148,7 +149,7 @@ export function ContactsScreen({
                       </h2>
                       {contact.isPrimary && (
                         <span className="text-xs font-semibold text-[#B38034] dark:text-[#E8C68E]">
-                          · Primary SOS
+                          · {t.contacts.primaryBadge}
                         </span>
                       )}
                     </div>
@@ -164,8 +165,8 @@ export function ContactsScreen({
                     <button
                       type="button"
                       onClick={() => onSetPrimary(contact.id)}
-                      aria-label={`Set ${contact.name} as primary SOS contact`}
-                      title="Set as primary SOS contact"
+                      aria-label={t.contacts.setAsPrimary}
+                      title={t.contacts.setAsPrimary}
                       className="flex h-10 w-10 items-center justify-center rounded-xl text-[#B38034] dark:text-[#E8C68E] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] transition-colors"
                     >
                       <Star
@@ -176,7 +177,7 @@ export function ContactsScreen({
                     <button
                       type="button"
                       onClick={() => openEditModal(contact)}
-                      aria-label={`Edit ${contact.name}`}
+                      aria-label={t.contacts.editModalTitle}
                       className="flex h-10 w-10 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] transition-colors"
                     >
                       <Pencil className="h-4 w-4" />
@@ -184,7 +185,7 @@ export function ContactsScreen({
                     <button
                       type="button"
                       onClick={() => onRemoveContact(contact.id)}
-                      aria-label={`Remove ${contact.name}`}
+                      aria-label={contact.name}
                       className="flex h-10 w-10 items-center justify-center rounded-xl text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FDE8E8] dark:hover:bg-[#3A1015] transition-colors"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -195,13 +196,13 @@ export function ContactsScreen({
                 {/* Auto-share toggle row */}
                 <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[#F4EDE2] dark:bg-[#2E1426] px-4 py-2.5">
                   <span className="text-xs font-medium text-[#21121B] dark:text-[#FAF3EB]">
-                    Include in SOS &amp; Location SMS
+                    {t.contacts.includeInSos}
                   </span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={contact.autoShareLocation}
-                    aria-label={`Include ${contact.name} in SOS and location SMS`}
+                    aria-label={`${contact.name} — ${t.contacts.includeInSos}`}
                     onClick={() => onToggleAutoShare(contact.id)}
                     className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors ${
                       contact.autoShareLocation
@@ -227,7 +228,7 @@ export function ContactsScreen({
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-transparent px-4 py-2 text-sm font-semibold text-[#21121B] dark:text-[#FAF3EB] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426] transition-colors whitespace-nowrap"
                 >
                   <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Call
+                  {t.contacts.callBtn}
                 </button>
                 <button
                   type="button"
@@ -235,7 +236,7 @@ export function ContactsScreen({
                   className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-4 py-2 text-sm font-semibold text-white dark:text-[#280A20] hover:opacity-95 transition-opacity whitespace-nowrap"
                 >
                   <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Send Check-In
+                  {t.contacts.checkInBtn}
                 </button>
               </div>
             </article>
@@ -258,13 +259,13 @@ export function ContactsScreen({
                 className="font-display text-xl font-bold text-[#21121B] dark:text-[#FAF3EB]"
               >
                 {editingContact
-                  ? "Edit Trusted Contact"
-                  : "Add Trusted Contact"}
+                  ? t.contacts.editModalTitle
+                  : t.contacts.addModalTitle}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                aria-label="Close modal"
+                aria-label={t.common.close}
                 className="flex h-10 w-10 items-center justify-center rounded-xl text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426]"
               >
                 <X className="h-5 w-5" />
@@ -277,7 +278,7 @@ export function ContactsScreen({
                   htmlFor="contact-name"
                   className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Full Name
+                  {t.contacts.fullName}
                 </label>
                 <input
                   id="contact-name"
@@ -285,7 +286,7 @@ export function ContactsScreen({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Enter contact name"
+                  placeholder={t.contacts.fullNamePlaceholder}
                   className="mt-1.5 w-full rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2.5 text-sm text-[#21121B] dark:text-[#FAF3EB] focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
                 />
               </div>
@@ -295,14 +296,14 @@ export function ContactsScreen({
                   htmlFor="contact-relation"
                   className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Relationship
+                  {t.contacts.relationship}
                 </label>
                 <input
                   id="contact-relation"
                   type="text"
                   value={relation}
                   onChange={(e) => setRelation(e.target.value)}
-                  placeholder="Mother, Sister, Friend, Colleague"
+                  placeholder={t.contacts.relationshipPlaceholder}
                   className="mt-1.5 w-full rounded-xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0] dark:bg-[#160812] px-3.5 py-2.5 text-sm text-[#21121B] dark:text-[#FAF3EB] focus:border-[#3A112F] dark:focus:border-[#E8C68E] focus:outline-none"
                 />
               </div>
@@ -312,7 +313,7 @@ export function ContactsScreen({
                   htmlFor="contact-phone"
                   className="block text-xs font-semibold text-[#6B5663] dark:text-[#CDB9C4]"
                 >
-                  Mobile Number
+                  {t.contacts.mobileNumber}
                 </label>
                 <input
                   id="contact-phone"
@@ -333,7 +334,7 @@ export function ContactsScreen({
                   className="h-4 w-4 accent-[#3A112F] dark:accent-[#E8C68E]"
                 />
                 <span className="text-sm text-[#21121B] dark:text-[#FAF3EB]">
-                  Set as primary SOS contact
+                  {t.contacts.setAsPrimary}
                 </span>
               </label>
 
@@ -343,14 +344,14 @@ export function ContactsScreen({
                   onClick={() => setModalOpen(false)}
                   className="min-h-[44px] rounded-xl px-4 py-2 text-sm font-semibold text-[#6B5663] dark:text-[#CDB9C4] hover:bg-[#F4EDE2] dark:hover:bg-[#2E1426]"
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={!isFormValid}
                   className="min-h-[44px] rounded-xl bg-[#3A112F] dark:bg-[#E8C68E] px-5 py-2 text-sm font-semibold text-white dark:text-[#280A20] disabled:opacity-45"
                 >
-                  Save Contact
+                  {t.contacts.saveContact}
                 </button>
               </div>
             </form>
