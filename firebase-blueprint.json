@@ -1,0 +1,482 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Root authenticated user document serving as the ownership anchor for Suraksh collections.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Private user identity, phone, neighborhood, and medical notes isolated under the user's private path.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "neighborhood": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "bloodGroup": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "medicalNote": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "phone",
+        "city",
+        "neighborhood",
+        "bloodGroup",
+        "medicalNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSafetyPreferences": {
+      "title": "UserSafetyPreferences",
+      "description": "Private SOS target configuration, siren/haptic preferences, and live location sharing state.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "hapticFeedbackEnabled": { "type": "boolean" },
+        "silentSosMode": { "type": "boolean" },
+        "autoShareOnJourney": { "type": "boolean" },
+        "nightCheckInReminder": { "type": "boolean" },
+        "darkMode": { "type": "boolean" },
+        "isLocationSharingActive": { "type": "boolean" },
+        "sosCallTarget": {
+          "type": "string",
+          "enum": [
+            "PRIMARY_CONTACT",
+            "HELPLINE_112",
+            "HELPLINE_1091",
+            "HELPLINE_181",
+            "SPECIFIC_CONTACT"
+          ]
+        },
+        "sosTargetContactId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "hapticFeedbackEnabled",
+        "silentSosMode",
+        "autoShareOnJourney",
+        "nightCheckInReminder",
+        "darkMode",
+        "isLocationSharingActive",
+        "sosCallTarget",
+        "sosTargetContactId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "Trusted emergency contact for SOS calling and check-in SMS alerts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "relation": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "isPrimary": { "type": "boolean" },
+        "autoShareLocation": { "type": "boolean" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "relation",
+        "phone",
+        "isPrimary",
+        "autoShareLocation",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SmartJourneyRecord": {
+      "title": "SmartJourneyRecord",
+      "description": "Active or completed Smart Journey commute record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "origin": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "transportMode": {
+          "type": "string",
+          "enum": ["CAB", "METRO", "WALK", "BUS"]
+        },
+        "vehicleNumber": { "type": "string", "maxLength": 32 },
+        "durationMinutes": { "type": "integer" },
+        "startTimeMillis": { "type": "integer" },
+        "checkInIntervalMinutes": { "type": "integer" },
+        "lastCheckInMillis": { "type": "integer" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED"] },
+        "completedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "origin",
+        "destination",
+        "transportMode",
+        "vehicleNumber",
+        "durationMinutes",
+        "startTimeMillis",
+        "checkInIntervalMinutes",
+        "lastCheckInMillis",
+        "status",
+        "completedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SafetyPlaceRecord": {
+      "title": "SafetyPlaceRecord",
+      "description": "Saved personal safety marker (police station, safe zone, transit, well-lit route, or caution zone).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": {
+          "type": "string",
+          "enum": ["POLICE", "SAFE_ZONE", "METRO", "WELL_LIT", "CAUTION"]
+        },
+        "hasCoordinates": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "addressNote": { "type": "string", "maxLength": 240 },
+        "isCaution": { "type": "boolean" },
+        "createdAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "hasCoordinates",
+        "latitude",
+        "longitude",
+        "addressNote",
+        "isCaution",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SosAlertRecord": {
+      "title": "SosAlertRecord",
+      "description": "Logged SOS alert event with terminal state locking once resolved.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "alertCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "triggeredAtMillis": { "type": "integer" },
+        "locationLabel": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "hasCoordinates": { "type": "boolean" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "notifiedContactsSummary": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED"] },
+        "detectionType": {
+          "type": "string",
+          "enum": [
+            "MANUAL_SOS",
+            "POSSIBLE_FALL_IMPACT",
+            "POSSIBLE_HARD_IMPACT",
+            "TEST_AUTOSOS"
+          ]
+        },
+        "isTest": { "type": "boolean" },
+        "confidenceScore": { "type": "integer" },
+        "callStatus": {
+          "type": "string",
+          "enum": [
+            "NOT_APPLICABLE",
+            "PENDING",
+            "INITIATING",
+            "RINGING",
+            "IN_PROGRESS",
+            "ANSWERED",
+            "ACKNOWLEDGED",
+            "NO_ANSWER",
+            "BUSY",
+            "FAILED",
+            "UNCONFIGURED",
+            "TEST_ONLY"
+          ]
+        },
+        "answeredByName": { "type": "string", "maxLength": 120 },
+        "answeredByPhone": { "type": "string", "maxLength": 32 },
+        "acknowledgementStatus": {
+          "type": "string",
+          "enum": ["NONE", "ACKNOWLEDGED", "DECLINED"]
+        },
+        "acknowledgedByName": { "type": "string", "maxLength": 120 },
+        "acknowledgedAtMillis": { "type": "integer" },
+        "acknowledgementNote": { "type": "string", "maxLength": 240 },
+        "locationSharingStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "STOPPED", "UNAVAILABLE"]
+        },
+        "locationUpdatedAtMillis": { "type": "integer" },
+        "liveShareToken": { "type": "string", "maxLength": 160 },
+        "resolvedAtMillis": { "type": "integer" },
+        "providerSummary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "alertCode",
+        "triggeredAtMillis",
+        "locationLabel",
+        "hasCoordinates",
+        "latitude",
+        "longitude",
+        "notifiedContactsSummary",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutoSosSettings": {
+      "title": "AutoSosSettings",
+      "description": "Private automatic fall/impact detection, AI emergency voice calling, and contact priority settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "aiCallingEnabled": { "type": "boolean" },
+        "immediateCallingMode": { "type": "boolean" },
+        "cancellationSeconds": { "type": "integer" },
+        "sensitivity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "testMode": { "type": "boolean" },
+        "sendSmsLink": { "type": "boolean" },
+        "keepScreenAwake": { "type": "boolean" },
+        "contactPriorityOrder": {
+          "type": "array",
+          "description": "Ordered list of existing emergency contact IDs (max 20)."
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "enabled",
+        "aiCallingEnabled",
+        "immediateCallingMode",
+        "cancellationSeconds",
+        "sensitivity",
+        "testMode",
+        "sendSmsLink",
+        "keepScreenAwake",
+        "contactPriorityOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SosCallAttemptRecord": {
+      "title": "SosCallAttemptRecord",
+      "description": "Individual outbound AI emergency call attempt linked to an SOS alert event.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventDocId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "contactId": { "type": "string", "maxLength": 128 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "priorityRank": { "type": "integer" },
+        "provider": { "type": "string", "maxLength": 32 },
+        "providerCallSid": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "QUEUED",
+            "INITIATING",
+            "RINGING",
+            "IN_PROGRESS",
+            "ANSWERED",
+            "COMPLETED",
+            "ACKNOWLEDGED",
+            "NO_ANSWER",
+            "BUSY",
+            "FAILED",
+            "CANCELED",
+            "UNCONFIGURED",
+            "SKIPPED_BLOCKED"
+          ]
+        },
+        "smsSent": { "type": "boolean" },
+        "answeredAtMillis": { "type": "integer" },
+        "endedAtMillis": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "acknowledged": { "type": "boolean" },
+        "acknowledgementNote": { "type": "string", "maxLength": 240 },
+        "errorMessage": { "type": "string", "maxLength": 300 },
+        "isTest": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "eventDocId",
+        "contactId",
+        "contactName",
+        "contactPhone",
+        "priorityRank",
+        "provider",
+        "providerCallSid",
+        "status",
+        "smsSent",
+        "answeredAtMillis",
+        "endedAtMillis",
+        "durationSeconds",
+        "acknowledged",
+        "acknowledgementNote",
+        "errorMessage",
+        "isTest",
+        "createdAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlateCaptureRecord": {
+      "title": "PlateCaptureRecord",
+      "description": "Captured vehicle license plate image thumbnail and extracted registration number.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "plateNumber": { "type": "string", "maxLength": 32 },
+        "rawText": { "type": "string", "maxLength": 600 },
+        "imageDataUrl": { "type": "string", "maxLength": 500000 },
+        "capturedAtMillis": { "type": "integer" },
+        "journeySummary": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "plateNumber",
+        "rawText",
+        "imageDataUrl",
+        "capturedAtMillis",
+        "journeySummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authenticated user root document."
+    },
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "User PII and medical emergency card."
+    },
+    "/users/{userId}/private/preferences": {
+      "schema": { "$ref": "#/entities/UserSafetyPreferences" },
+      "description": "User safety preferences and SOS target config."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/EmergencyContact" },
+      "description": "User's trusted emergency contacts."
+    },
+    "/users/{userId}/journeys/{journeyId}": {
+      "schema": { "$ref": "#/entities/SmartJourneyRecord" },
+      "description": "User's active and completed Smart Journeys."
+    },
+    "/users/{userId}/places/{placeId}": {
+      "schema": { "$ref": "#/entities/SafetyPlaceRecord" },
+      "description": "User's saved safety map places."
+    },
+    "/users/{userId}/sosEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/SosAlertRecord" },
+      "description": "User's triggered SOS alert events."
+    },
+    "/users/{userId}/private/autoSos": {
+      "schema": { "$ref": "#/entities/AutoSosSettings" },
+      "description": "User AutoSOS fall/impact detection and AI calling configuration."
+    },
+    "/users/{userId}/sosCallAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/SosCallAttemptRecord" },
+      "description": "Outbound AI voice call attempt history linked to user SOS events."
+    },
+    "/users/{userId}/plateCaptures/{captureId}": {
+      "schema": { "$ref": "#/entities/PlateCaptureRecord" },
+      "description": "User's scanned vehicle plate captures."
+    }
+  }
+}
