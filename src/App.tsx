@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
+import { AiAssistantPreviewModal } from "./components/AiAssistantPreviewModal";
+import { AutoSosCountdownModal } from "./components/AutoSosCountdownModal";
+import { OfflineIndicator } from "./components/PWAInstallPrompt";
 import { TopNav } from "./components/TopNav";
 import { useSurakshStore } from "./hooks/useSurakshStore";
 import { ContactsScreen } from "./screens/ContactsScreen";
 import { HomeScreen } from "./screens/HomeScreen";
 import { JourneyScreen } from "./screens/JourneyScreen";
+import { LiveLocationView } from "./screens/LiveLocationView";
 import { LoginScreen } from "./screens/LoginScreen";
 import { MapScreen } from "./screens/MapScreen";
 import { ProfileScreen } from "./screens/ProfileScreen";
+import { buildLiveLocationShareUrl } from "./services/autoSosApi";
 import {
   TRANSPORT_MODE_LABELS,
   type EmergencyContact,
@@ -29,8 +34,45 @@ import {
 
 const LOCAL_MODE_KEY = "suraksh_local_mode_skipped";
 
+function extractLiveLocationToken(): string | null {
+  if (typeof window === "undefined") return null;
+  const match = window.location.pathname.match(/^\/live\/([^/]+)\/?$/);
+  if (!match?.[1]) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return match[1];
+  }
+}
+
 export default function App() {
-  const [activeTab, setActiveTab] = useState<SafeHerDestination>("home");
+  const liveToken = extractLiveLocationToken();
+  if (liveToken) {
+    return <LiveLocationView token={liveToken} />;
+  }
+  return <SurakshMainApp />;
+}
+
+function getInitialTabFromUrl(): SafeHerDestination {
+  if (typeof window === "undefined") return "home";
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  if (
+    tab === "home" ||
+    tab === "contacts" ||
+    tab === "journey" ||
+    tab === "map" ||
+    tab === "profile"
+  ) {
+    return tab;
+  }
+  return "home";
+}
+
+function SurakshMainApp() {
+  const [activeTab, setActiveTab] = useState<SafeHerDestination>(
+    getInitialTabFromUrl
+  );
+  const [assistantPreviewOpen, setAssistantPreviewOpen] = useState(false);
   const [allowLocalMode, setAllowLocalMode] = useState(() => {
     try {
       return sessionStorage.getItem(LOCAL_MODE_KEY) === "1";
@@ -61,11 +103,15 @@ export default function App() {
     ]
       .filter(Boolean)
       .join(", ");
-    const msg = buildSosMessageText(
+    const baseMsg = buildSosMessageText(
       store.userProfile.name,
       store.deviceLocation,
       fallbackPlace
     );
+    const liveToken = store.activeSosEvent?.liveShareToken;
+    const msg = liveToken
+      ? `${baseMsg}\nSecure Live Location: ${buildLiveLocationShareUrl(liveToken)}`
+      : baseMsg;
     const recipients = getSmsTargets(store.contacts);
     launchSmsComposer(recipients, msg);
   };
@@ -73,16 +119,39 @@ export default function App() {
   const handleShareLocationPin = async () => {
     const loc = store.deviceLocation;
     const sender = store.userProfile.name.trim() || "Me";
-    const text = loc
-      ? `Live location shared by ${sender} via Suraksh: ${
-          loc.addressLabel
-        } (${buildGoogleMapsPinUrl(loc.latitude, loc.longitude)})`
-      : `Safety update from ${sender} via Suraksh.`;
-    const result = await shareTextOrCopy("Suraksh Live Location", text);
+    const liveToken = store.activeSosEvent?.liveShareToken;
+    const liveUrl = liveToken ? buildLiveLocationShareUrl(liveToken) : "";
+    const parts: string[] = [
+      loc
+        ? `Live location shared by ${sender} via Suraksh: ${
+            loc.addressLabel
+          } (${buildGoogleMapsPinUrl(loc.latitude, loc.longitude)})`
+        : `Safety update from ${sender} via Suraksh.`,
+    ];
+    if (liveUrl) {
+      parts.push(`Live tracking link: ${liveUrl}`);
+    }
+    const result = await shareTextOrCopy("Suraksh Live Location", parts.join("\n"));
     if (result === "copied") {
-      store.showBanner("Location pin copied to clipboard.");
+      store.showBanner("Location details copied to clipboard.");
     } else if (result === "failed") {
       store.showBanner("Unable to share location on this browser.");
+    }
+  };
+
+  const handleCopyLiveLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      store.showBanner("Live-location link copied to clipboard.");
+      return;
+    } catch {
+      // Fallback to shareTextOrCopy
+    }
+    const result = await shareTextOrCopy("Suraksh Live Location", url);
+    if (result === "copied") {
+      store.showBanner("Live-location link copied to clipboard.");
+    } else if (result === "failed") {
+      store.showBanner("Unable to copy link on this browser.");
     }
   };
 
@@ -218,7 +287,7 @@ export default function App() {
 
       {/* Non-blocking status notification */}
       {store.statusBannerMessage && (
-        <div className="fixed bottom-20 left-4 right-4 z-50 mx-auto max-w-lg md:bottom-6">
+        <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-50 mx-auto max-w-lg md:bottom-6">
           <div
             role="status"
             className="flex items-center justify-between gap-3 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#21121B] dark:bg-[#FAF3EB] px-4 py-3 text-sm font-medium text-[#FAF6F0] dark:text-[#21121B] shadow-lg"
@@ -236,7 +305,9 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-12 lg:px-8">
+      <OfflineIndicator />
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-12 lg:px-8">
         {activeTab === "home" && (
           <HomeScreen
             authUser={store.authUser}
@@ -251,10 +322,15 @@ export default function App() {
             activeJourney={store.activeJourney}
             isSirenActive={store.isSirenActive}
             resolvedSosTarget={store.resolvedSosTarget}
+            autoSosEnabled={store.autoSos.enabled}
+            autoSosTestMode={store.autoSos.testMode}
+            autoSosImmediate={store.autoSos.immediateCallingMode}
+            sensorStatus={store.sensorStatus}
             onSosClick={handleOneTapSos}
             onToggleSiren={store.toggleSiren}
             onSendSosSms={handleSendSosSms}
             onShareSosLocation={handleShareLocationPin}
+            onCopyLiveLink={(url) => void handleCopyLiveLink(url)}
             onCallSosTargetAgain={() =>
               dialPhoneNumber(store.resolvedSosTarget.phone)
             }
@@ -329,16 +405,48 @@ export default function App() {
             onSignOut={handleSignOut}
             profile={store.userProfile}
             preferences={store.preferences}
+            autoSos={store.autoSos}
+            sensorStatus={store.sensorStatus}
+            providerStatus={store.providerStatus}
+            isDispatchingAutoSos={store.isDispatchingAutoSos}
             contacts={store.contacts}
+            orderedContacts={store.orderedContacts}
             resolvedSosTarget={store.resolvedSosTarget}
             sosEvents={store.sosEvents}
+            sosCallAttempts={store.sosCallAttempts}
             onSaveProfile={store.updateProfile}
             onUpdatePreferences={store.updatePreferences}
+            onToggleAutoSosEnabled={(next) =>
+              void store.toggleAutoSosEnabled(next)
+            }
+            onUpdateAutoSosSettings={store.updateAutoSosSettings}
+            onMoveContactPriority={store.moveContactPriority}
+            onRunAutoSosTest={store.runAutoSosTest}
+            onOpenAssistantPreview={() => setAssistantPreviewOpen(true)}
+            onGoToContacts={() => setActiveTab("contacts")}
+            onCopyLiveLink={(url) => void handleCopyLiveLink(url)}
             onSelectSosTarget={store.setSosTargetPreference}
             onClearAllData={store.clearAllAppData}
           />
         )}
       </main>
+
+      {store.pendingDetection && (
+        <AutoSosCountdownModal
+          pending={store.pendingDetection}
+          aiCallingEnabled={store.autoSos.aiCallingEnabled}
+          onCancel={store.cancelPendingAutoSos}
+          onActivateNow={store.confirmPendingAutoSosNow}
+        />
+      )}
+
+      <AiAssistantPreviewModal
+        isOpen={assistantPreviewOpen}
+        onClose={() => setAssistantPreviewOpen(false)}
+        userProfile={store.userProfile}
+        deviceLocation={store.deviceLocation}
+        primaryContact={store.orderedContacts[0] ?? null}
+      />
 
       <footer className="hidden md:block border-t border-[#E3D6C5] dark:border-[#5B3650] py-6">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 text-xs text-[#6B5663] dark:text-[#CDB9C4] sm:px-6 lg:px-8">

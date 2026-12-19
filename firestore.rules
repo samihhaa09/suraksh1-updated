@@ -36,6 +36,18 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(userId));
     }
 
+    function sosEventExists(userId, eventDocId) {
+      return isValidId(eventDocId)
+        && exists(/databases/$(database)/documents/users/$(userId)/sosEvents/$(eventDocId));
+    }
+
+    function isTerminalCallStatus(status) {
+      return status in [
+        'COMPLETED', 'ACKNOWLEDGED', 'NO_ANSWER', 'BUSY',
+        'FAILED', 'CANCELED', 'UNCONFIGURED', 'SKIPPED_BLOCKED'
+      ];
+    }
+
     // Validation Blueprints
     function isValidUserAccount(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
@@ -92,6 +104,36 @@ service cloud.firestore {
           'HELPLINE_181', 'SPECIFIC_CONTACT'
         ]
         && data.sosTargetContactId is string && data.sosTargetContactId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAutoSosSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'enabled', 'aiCallingEnabled', 'immediateCallingMode',
+          'cancellationSeconds', 'sensitivity', 'testMode', 'sendSmsLink',
+          'keepScreenAwake', 'contactPriorityOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'enabled', 'aiCallingEnabled', 'immediateCallingMode',
+          'cancellationSeconds', 'sensitivity', 'testMode', 'sendSmsLink',
+          'keepScreenAwake', 'contactPriorityOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.enabled is bool
+        && data.aiCallingEnabled is bool
+        && data.immediateCallingMode is bool
+        && data.cancellationSeconds is int
+        && data.cancellationSeconds >= 5 && data.cancellationSeconds <= 60
+        && data.sensitivity is string && data.sensitivity in ['LOW', 'MEDIUM', 'HIGH']
+        && data.testMode is bool
+        && data.sendSmsLink is bool
+        && data.keepScreenAwake is bool
+        && data.contactPriorityOrder is list
+        && data.contactPriorityOrder.size() <= 20
+        && (data.contactPriorityOrder.size() == 0
+            || (data.contactPriorityOrder[0] is string
+                && data.contactPriorityOrder[0].size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -173,7 +215,12 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'alertCode', 'triggeredAtMillis', 'locationLabel',
           'hasCoordinates', 'latitude', 'longitude', 'notifiedContactsSummary',
-          'status', 'createdAt', 'updatedAt'
+          'status', 'createdAt', 'updatedAt',
+          'detectionType', 'isTest', 'confidenceScore', 'callStatus',
+          'answeredByName', 'answeredByPhone', 'acknowledgementStatus',
+          'acknowledgedByName', 'acknowledgedAtMillis', 'acknowledgementNote',
+          'locationSharingStatus', 'locationUpdatedAtMillis', 'liveShareToken',
+          'resolvedAtMillis', 'providerSummary'
         ])
         && data.ownerId is string && data.ownerId == userId
         && data.alertCode is string && data.alertCode.size() >= 1 && data.alertCode.size() <= 32
@@ -184,6 +231,62 @@ service cloud.firestore {
         && data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0
         && data.notifiedContactsSummary is string && data.notifiedContactsSummary.size() <= 500
         && data.status is string && data.status in ['ACTIVE', 'RESOLVED']
+        && (!('detectionType' in data) || (data.detectionType is string && data.detectionType in ['MANUAL_SOS', 'POSSIBLE_FALL_IMPACT', 'POSSIBLE_HARD_IMPACT', 'TEST_AUTOSOS']))
+        && (!('isTest' in data) || data.isTest is bool)
+        && (!('confidenceScore' in data) || (data.confidenceScore is int && data.confidenceScore >= 0 && data.confidenceScore <= 100))
+        && (!('callStatus' in data) || (data.callStatus is string && data.callStatus in ['NOT_APPLICABLE', 'PENDING', 'INITIATING', 'RINGING', 'IN_PROGRESS', 'ANSWERED', 'ACKNOWLEDGED', 'NO_ANSWER', 'BUSY', 'FAILED', 'UNCONFIGURED', 'TEST_ONLY']))
+        && (!('answeredByName' in data) || (data.answeredByName is string && data.answeredByName.size() <= 120))
+        && (!('answeredByPhone' in data) || (data.answeredByPhone is string && data.answeredByPhone.size() <= 32))
+        && (!('acknowledgementStatus' in data) || (data.acknowledgementStatus is string && data.acknowledgementStatus in ['NONE', 'ACKNOWLEDGED', 'DECLINED']))
+        && (!('acknowledgedByName' in data) || (data.acknowledgedByName is string && data.acknowledgedByName.size() <= 120))
+        && (!('acknowledgedAtMillis' in data) || (data.acknowledgedAtMillis is int && data.acknowledgedAtMillis >= 0))
+        && (!('acknowledgementNote' in data) || (data.acknowledgementNote is string && data.acknowledgementNote.size() <= 240))
+        && (!('locationSharingStatus' in data) || (data.locationSharingStatus is string && data.locationSharingStatus in ['ACTIVE', 'STOPPED', 'UNAVAILABLE']))
+        && (!('locationUpdatedAtMillis' in data) || (data.locationUpdatedAtMillis is int && data.locationUpdatedAtMillis >= 0))
+        && (!('liveShareToken' in data) || (data.liveShareToken is string && data.liveShareToken.size() <= 160))
+        && (!('resolvedAtMillis' in data) || (data.resolvedAtMillis is int && data.resolvedAtMillis >= 0))
+        && (!('providerSummary' in data) || (data.providerSummary is string && data.providerSummary.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosCallAttempt(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'eventDocId', 'contactId', 'contactName', 'contactPhone',
+          'priorityRank', 'provider', 'providerCallSid', 'status', 'smsSent',
+          'answeredAtMillis', 'endedAtMillis', 'durationSeconds',
+          'acknowledged', 'acknowledgementNote', 'errorMessage', 'isTest',
+          'createdAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'eventDocId', 'contactId', 'contactName', 'contactPhone',
+          'priorityRank', 'provider', 'providerCallSid', 'status', 'smsSent',
+          'answeredAtMillis', 'endedAtMillis', 'durationSeconds',
+          'acknowledged', 'acknowledgementNote', 'errorMessage', 'isTest',
+          'createdAtMillis', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.eventDocId is string && isValidId(data.eventDocId)
+        && data.contactId is string && data.contactId.size() <= 128
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120
+        && data.contactPhone is string && data.contactPhone.size() <= 32
+        && data.priorityRank is int && data.priorityRank >= 1 && data.priorityRank <= 50
+        && data.provider is string && data.provider.size() <= 32
+        && data.providerCallSid is string && data.providerCallSid.size() <= 128
+        && data.status is string && data.status in [
+          'QUEUED', 'INITIATING', 'RINGING', 'IN_PROGRESS', 'ANSWERED',
+          'COMPLETED', 'ACKNOWLEDGED', 'NO_ANSWER', 'BUSY', 'FAILED',
+          'CANCELED', 'UNCONFIGURED', 'SKIPPED_BLOCKED'
+        ]
+        && data.smsSent is bool
+        && data.answeredAtMillis is int && data.answeredAtMillis >= 0
+        && data.endedAtMillis is int && data.endedAtMillis >= 0
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && data.acknowledged is bool
+        && data.acknowledgementNote is string && data.acknowledgementNote.size() <= 240
+        && data.errorMessage is string && data.errorMessage.size() <= 300
+        && data.isTest is bool
+        && data.createdAtMillis is int && data.createdAtMillis >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -228,9 +331,9 @@ service cloud.firestore {
         allow get: if isValidId(userId) && isOwner(userId);
         allow create: if isValidId(userId) && isOwner(userId)
           && isValidUserProfile(incoming(), userId)
-          && userRootExists(userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if isValidId(userId) && isOwner(userId)
           && isValidUserProfile(incoming(), userId)
           && incoming().ownerId == existing().ownerId
@@ -247,9 +350,9 @@ service cloud.firestore {
         allow get: if isValidId(userId) && isOwner(userId);
         allow create: if isValidId(userId) && isOwner(userId)
           && isValidUserPreferences(incoming(), userId)
-          && userRootExists(userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if isValidId(userId) && isOwner(userId)
           && isValidUserPreferences(incoming(), userId)
           && incoming().ownerId == existing().ownerId
@@ -263,15 +366,36 @@ service cloud.firestore {
         allow delete: if isValidId(userId) && isOwner(userId);
       }
 
+      // Private AutoSOS Settings Document
+      match /private/autoSos {
+        allow get: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isOwner(userId)
+          && isValidAutoSosSettings(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
+        allow update: if isValidId(userId) && isOwner(userId)
+          && isValidAutoSosSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'enabled', 'aiCallingEnabled', 'immediateCallingMode',
+            'cancellationSeconds', 'sensitivity', 'testMode', 'sendSmsLink',
+            'keepScreenAwake', 'contactPriorityOrder', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isOwner(userId);
+      }
+
       // Trusted Emergency Contacts
       match /contacts/{contactId} {
         allow get: if isValidId(userId) && isValidId(contactId) && isOwner(userId);
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(contactId) && isOwner(userId)
           && isValidEmergencyContact(incoming(), userId)
-          && userRootExists(userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if isValidId(userId) && isValidId(contactId) && isOwner(userId)
           && isValidEmergencyContact(incoming(), userId)
           && incoming().ownerId == existing().ownerId
@@ -292,11 +416,11 @@ service cloud.firestore {
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(journeyId) && isOwner(userId)
           && isValidSmartJourney(incoming(), userId)
-          && userRootExists(userId)
           && incoming().status == 'ACTIVE'
           && incoming().completedAtMillis == 0
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if isValidId(userId) && isValidId(journeyId) && isOwner(userId)
           && isValidSmartJourney(incoming(), userId)
           && existing().status == 'ACTIVE'
@@ -316,9 +440,9 @@ service cloud.firestore {
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(placeId) && isOwner(userId)
           && isValidSafetyPlace(incoming(), userId)
-          && userRootExists(userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(placeId) && isOwner(userId);
       }
@@ -329,19 +453,51 @@ service cloud.firestore {
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(eventId) && isOwner(userId)
           && isValidSosAlert(incoming(), userId)
-          && userRootExists(userId)
           && incoming().status == 'ACTIVE'
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if isValidId(userId) && isValidId(eventId) && isOwner(userId)
           && isValidSosAlert(incoming(), userId)
           && existing().status == 'ACTIVE'
-          && incoming().status == 'RESOLVED'
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+          && (
+            // Action: Resolve SOS (legacy or AutoSOS-enriched)
+            (incoming().status == 'RESOLVED' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'locationSharingStatus', 'resolvedAtMillis', 'updatedAt']))
+            // Action: Sync live GPS updates while active
+            || (incoming().status == 'ACTIVE' && incoming().diff(existing()).affectedKeys().hasOnly(['locationLabel', 'hasCoordinates', 'latitude', 'longitude', 'locationUpdatedAtMillis', 'locationSharingStatus', 'updatedAt']))
+            // Action: Sync backend call dispatch / acknowledgement / live share token while active
+            || (incoming().status == 'ACTIVE' && incoming().diff(existing()).affectedKeys().hasOnly(['liveShareToken', 'callStatus', 'answeredByName', 'answeredByPhone', 'acknowledgementStatus', 'acknowledgedByName', 'acknowledgedAtMillis', 'acknowledgementNote', 'notifiedContactsSummary', 'providerSummary', 'locationSharingStatus', 'updatedAt']))
+          );
         allow delete: if isValidId(userId) && isValidId(eventId) && isOwner(userId);
+      }
+
+      // SOS Outbound Call Attempts (Terminal states cannot be modified)
+      match /sosCallAttempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(attemptId) && isOwner(userId)
+          && isValidSosCallAttempt(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && userRootExists(userId)
+          && sosEventExists(userId, incoming().eventDocId);
+        allow update: if isValidId(userId) && isValidId(attemptId) && isOwner(userId)
+          && isValidSosCallAttempt(incoming(), userId)
+          && !isTerminalCallStatus(existing().status)
+          && incoming().ownerId == existing().ownerId
+          && incoming().eventDocId == existing().eventDocId
+          && incoming().createdAt == existing().createdAt
+          && incoming().createdAtMillis == existing().createdAtMillis
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'provider', 'providerCallSid', 'status', 'smsSent',
+            'answeredAtMillis', 'endedAtMillis', 'durationSeconds',
+            'acknowledged', 'acknowledgementNote', 'errorMessage', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
       }
 
       // Vehicle Plate Captures
@@ -350,9 +506,9 @@ service cloud.firestore {
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(userId) && isValidId(captureId) && isOwner(userId)
           && isValidPlateCapture(incoming(), userId)
-          && userRootExists(userId)
           && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && userRootExists(userId);
         allow update: if isValidId(userId) && isValidId(captureId) && isOwner(userId)
           && isValidPlateCapture(incoming(), userId)
           && incoming().ownerId == existing().ownerId

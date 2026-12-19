@@ -247,6 +247,51 @@
         "longitude": { "type": "number" },
         "notifiedContactsSummary": { "type": "string", "maxLength": 500 },
         "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED"] },
+        "detectionType": {
+          "type": "string",
+          "enum": [
+            "MANUAL_SOS",
+            "POSSIBLE_FALL_IMPACT",
+            "POSSIBLE_HARD_IMPACT",
+            "TEST_AUTOSOS"
+          ]
+        },
+        "isTest": { "type": "boolean" },
+        "confidenceScore": { "type": "integer" },
+        "callStatus": {
+          "type": "string",
+          "enum": [
+            "NOT_APPLICABLE",
+            "PENDING",
+            "INITIATING",
+            "RINGING",
+            "IN_PROGRESS",
+            "ANSWERED",
+            "ACKNOWLEDGED",
+            "NO_ANSWER",
+            "BUSY",
+            "FAILED",
+            "UNCONFIGURED",
+            "TEST_ONLY"
+          ]
+        },
+        "answeredByName": { "type": "string", "maxLength": 120 },
+        "answeredByPhone": { "type": "string", "maxLength": 32 },
+        "acknowledgementStatus": {
+          "type": "string",
+          "enum": ["NONE", "ACKNOWLEDGED", "DECLINED"]
+        },
+        "acknowledgedByName": { "type": "string", "maxLength": 120 },
+        "acknowledgedAtMillis": { "type": "integer" },
+        "acknowledgementNote": { "type": "string", "maxLength": 240 },
+        "locationSharingStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "STOPPED", "UNAVAILABLE"]
+        },
+        "locationUpdatedAtMillis": { "type": "integer" },
+        "liveShareToken": { "type": "string", "maxLength": 160 },
+        "resolvedAtMillis": { "type": "integer" },
+        "providerSummary": { "type": "string", "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -260,6 +305,108 @@
         "longitude",
         "notifiedContactsSummary",
         "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AutoSosSettings": {
+      "title": "AutoSosSettings",
+      "description": "Private automatic fall/impact detection, AI emergency voice calling, and contact priority settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "enabled": { "type": "boolean" },
+        "aiCallingEnabled": { "type": "boolean" },
+        "immediateCallingMode": { "type": "boolean" },
+        "cancellationSeconds": { "type": "integer" },
+        "sensitivity": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "testMode": { "type": "boolean" },
+        "sendSmsLink": { "type": "boolean" },
+        "keepScreenAwake": { "type": "boolean" },
+        "contactPriorityOrder": {
+          "type": "array",
+          "description": "Ordered list of existing emergency contact IDs (max 20)."
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "enabled",
+        "aiCallingEnabled",
+        "immediateCallingMode",
+        "cancellationSeconds",
+        "sensitivity",
+        "testMode",
+        "sendSmsLink",
+        "keepScreenAwake",
+        "contactPriorityOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SosCallAttemptRecord": {
+      "title": "SosCallAttemptRecord",
+      "description": "Individual outbound AI emergency call attempt linked to an SOS alert event.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventDocId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "contactId": { "type": "string", "maxLength": 128 },
+        "contactName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "priorityRank": { "type": "integer" },
+        "provider": { "type": "string", "maxLength": 32 },
+        "providerCallSid": { "type": "string", "maxLength": 128 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "QUEUED",
+            "INITIATING",
+            "RINGING",
+            "IN_PROGRESS",
+            "ANSWERED",
+            "COMPLETED",
+            "ACKNOWLEDGED",
+            "NO_ANSWER",
+            "BUSY",
+            "FAILED",
+            "CANCELED",
+            "UNCONFIGURED",
+            "SKIPPED_BLOCKED"
+          ]
+        },
+        "smsSent": { "type": "boolean" },
+        "answeredAtMillis": { "type": "integer" },
+        "endedAtMillis": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "acknowledged": { "type": "boolean" },
+        "acknowledgementNote": { "type": "string", "maxLength": 240 },
+        "errorMessage": { "type": "string", "maxLength": 300 },
+        "isTest": { "type": "boolean" },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "eventDocId",
+        "contactId",
+        "contactName",
+        "contactPhone",
+        "priorityRank",
+        "provider",
+        "providerCallSid",
+        "status",
+        "smsSent",
+        "answeredAtMillis",
+        "endedAtMillis",
+        "durationSeconds",
+        "acknowledged",
+        "acknowledgementNote",
+        "errorMessage",
+        "isTest",
+        "createdAtMillis",
         "createdAt",
         "updatedAt"
       ]
@@ -318,6 +465,14 @@
     "/users/{userId}/sosEvents/{eventId}": {
       "schema": { "$ref": "#/entities/SosAlertRecord" },
       "description": "User's triggered SOS alert events."
+    },
+    "/users/{userId}/private/autoSos": {
+      "schema": { "$ref": "#/entities/AutoSosSettings" },
+      "description": "User AutoSOS fall/impact detection and AI calling configuration."
+    },
+    "/users/{userId}/sosCallAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/SosCallAttemptRecord" },
+      "description": "Outbound AI voice call attempt history linked to user SOS events."
     },
     "/users/{userId}/plateCaptures/{captureId}": {
       "schema": { "$ref": "#/entities/PlateCaptureRecord" },

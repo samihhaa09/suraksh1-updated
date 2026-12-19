@@ -98,6 +98,80 @@ export interface DeviceLocation {
   updatedAtMillis: number;
 }
 
+export type AutoSosSensitivity = "LOW" | "MEDIUM" | "HIGH";
+
+export type AutoSosDetectionType =
+  | "MANUAL_SOS"
+  | "POSSIBLE_FALL_IMPACT"
+  | "POSSIBLE_HARD_IMPACT"
+  | "TEST_AUTOSOS";
+
+export const DETECTION_TYPE_LABELS: Record<AutoSosDetectionType, string> = {
+  MANUAL_SOS: "Manual SOS",
+  POSSIBLE_FALL_IMPACT: "Possible phone fall & impact",
+  POSSIBLE_HARD_IMPACT: "Possible sudden impact",
+  TEST_AUTOSOS: "Test AutoSOS",
+};
+
+export type AutoSosCallStatus =
+  | "NOT_APPLICABLE"
+  | "PENDING"
+  | "INITIATING"
+  | "RINGING"
+  | "IN_PROGRESS"
+  | "ANSWERED"
+  | "ACKNOWLEDGED"
+  | "NO_ANSWER"
+  | "BUSY"
+  | "FAILED"
+  | "UNCONFIGURED"
+  | "TEST_ONLY";
+
+export const CALL_STATUS_LABELS: Record<AutoSosCallStatus, string> = {
+  NOT_APPLICABLE: "Not enabled",
+  PENDING: "Queued",
+  INITIATING: "Dialing",
+  RINGING: "Ringing",
+  IN_PROGRESS: "AI assistant speaking",
+  ANSWERED: "Answered",
+  ACKNOWLEDGED: "Acknowledged",
+  NO_ANSWER: "No answer",
+  BUSY: "Busy",
+  FAILED: "Failed",
+  UNCONFIGURED: "Provider not configured",
+  TEST_ONLY: "Test only (no call)",
+};
+
+export type CallAttemptStatus =
+  | "QUEUED"
+  | "INITIATING"
+  | "RINGING"
+  | "IN_PROGRESS"
+  | "ANSWERED"
+  | "COMPLETED"
+  | "ACKNOWLEDGED"
+  | "NO_ANSWER"
+  | "BUSY"
+  | "FAILED"
+  | "CANCELED"
+  | "UNCONFIGURED"
+  | "SKIPPED_BLOCKED";
+
+export const TERMINAL_CALL_ATTEMPT_STATUSES: ReadonlySet<CallAttemptStatus> = new Set([
+  "COMPLETED",
+  "ACKNOWLEDGED",
+  "NO_ANSWER",
+  "BUSY",
+  "FAILED",
+  "CANCELED",
+  "UNCONFIGURED",
+  "SKIPPED_BLOCKED",
+]);
+
+export type AutoSosAcknowledgementStatus = "NONE" | "ACKNOWLEDGED" | "DECLINED";
+
+export type LocationSharingStatus = "ACTIVE" | "STOPPED" | "UNAVAILABLE";
+
 export interface SosAlertEvent {
   id: string;
   docId?: string;
@@ -107,6 +181,104 @@ export interface SosAlertEvent {
   longitude: number | null;
   notifiedContactsSummary: string;
   isActive: boolean;
+  detectionType?: AutoSosDetectionType;
+  isTest?: boolean;
+  confidenceScore?: number;
+  callStatus?: AutoSosCallStatus;
+  answeredByName?: string;
+  answeredByPhone?: string;
+  acknowledgementStatus?: AutoSosAcknowledgementStatus;
+  acknowledgedByName?: string;
+  acknowledgedAtMillis?: number;
+  acknowledgementNote?: string;
+  locationSharingStatus?: LocationSharingStatus;
+  locationUpdatedAtMillis?: number;
+  liveShareToken?: string;
+  resolvedAtMillis?: number;
+  providerSummary?: string;
+}
+
+export interface AutoSosSettings {
+  enabled: boolean;
+  aiCallingEnabled: boolean;
+  immediateCallingMode: boolean;
+  cancellationSeconds: number;
+  sensitivity: AutoSosSensitivity;
+  testMode: boolean;
+  sendSmsLink: boolean;
+  keepScreenAwake: boolean;
+  contactPriorityOrder: string[];
+}
+
+export const DEFAULT_AUTOSOS_SETTINGS: AutoSosSettings = {
+  enabled: false,
+  aiCallingEnabled: false,
+  immediateCallingMode: false,
+  cancellationSeconds: 10,
+  sensitivity: "MEDIUM",
+  testMode: false,
+  sendSmsLink: true,
+  keepScreenAwake: false,
+  contactPriorityOrder: [],
+};
+
+export interface SosCallAttempt {
+  attemptId: string;
+  eventDocId: string;
+  contactId: string;
+  contactName: string;
+  contactPhone: string;
+  priorityRank: number;
+  provider: string;
+  providerCallSid: string;
+  status: CallAttemptStatus;
+  smsSent: boolean;
+  answeredAtMillis: number;
+  endedAtMillis: number;
+  durationSeconds: number;
+  acknowledged: boolean;
+  acknowledgementNote: string;
+  errorMessage: string;
+  isTest: boolean;
+  createdAtMillis: number;
+}
+
+export interface FallDetectionResult {
+  detectionType: "POSSIBLE_FALL_IMPACT" | "POSSIBLE_HARD_IMPACT";
+  confidenceScore: number;
+  freeFallDurationMs: number;
+  peakImpactG: number;
+  peakGyroDegPerSec: number;
+  orientationDeltaDeg: number;
+  postImpactStdDevG: number;
+  detectedAtMillis: number;
+  isSyntheticTest: boolean;
+}
+
+export type SensorMonitorStatus =
+  | "DISABLED"
+  | "UNSUPPORTED"
+  | "PERMISSION_REQUIRED"
+  | "PERMISSION_DENIED"
+  | "WAITING_FOR_SAMPLES"
+  | "ACTIVE"
+  | "NO_SENSOR_DATA"
+  | "PAUSED_BACKGROUND";
+
+export interface VoiceProviderStatusResponse {
+  active: {
+    provider: "twilio" | "exotel";
+    displayName: string;
+    configured: boolean;
+    smsConfigured: boolean;
+    conversationRelayEnabled: boolean;
+    missingEnvVars: string[];
+    optionalSmsEnvVars: string[];
+    webhookValidationEnabled: boolean;
+    indiaComplianceNotes: string[];
+  };
+  available: { id: string; displayName: string; configured: boolean }[];
+  geminiConfigured: boolean;
 }
 
 export interface UserProfile {

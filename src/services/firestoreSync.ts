@@ -14,18 +14,28 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db, handleFirestoreError, OperationType } from "../firebase";
-import type {
-  EmergencyContact,
-  PastJourney,
-  PlateCapture,
-  SafetyPlace,
-  SafetyPlaceCategory,
-  SafetyPreferences,
-  SmartJourney,
-  SosAlertEvent,
-  SosCallTarget,
-  TransportMode,
-  UserProfile,
+import {
+  DEFAULT_AUTOSOS_SETTINGS,
+  TERMINAL_CALL_ATTEMPT_STATUSES,
+  type AutoSosAcknowledgementStatus,
+  type AutoSosCallStatus,
+  type AutoSosDetectionType,
+  type AutoSosSensitivity,
+  type AutoSosSettings,
+  type CallAttemptStatus,
+  type EmergencyContact,
+  type LocationSharingStatus,
+  type PastJourney,
+  type PlateCapture,
+  type SafetyPlace,
+  type SafetyPlaceCategory,
+  type SafetyPreferences,
+  type SmartJourney,
+  type SosAlertEvent,
+  type SosCallAttempt,
+  type SosCallTarget,
+  type TransportMode,
+  type UserProfile,
 } from "../types/suraksh";
 
 function clampStr(val: string, max: number): string {
@@ -42,7 +52,8 @@ export async function ensureUserRootAndDefaults(
   displayName: string,
   seedProfile: UserProfile,
   seedPrefs: SafetyPreferences,
-  seedSharing: boolean
+  seedSharing: boolean,
+  seedAutoSos: AutoSosSettings = DEFAULT_AUTOSOS_SETTINGS
 ): Promise<void> {
   const userPath = `users/${uid}`;
   const userRef = doc(db, "users", uid);
@@ -103,15 +114,47 @@ export async function ensureUserRootAndDefaults(
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, prefsPath);
   }
+
+  const autoSosPath = `users/${uid}/private/autoSos`;
+  const autoSosRef = doc(db, "users", uid, "private", "autoSos");
+  try {
+    const autoSnap = await getDoc(autoSosRef);
+    if (!autoSnap.exists()) {
+      await setDoc(autoSosRef, {
+        ownerId: uid,
+        enabled: Boolean(seedAutoSos.enabled),
+        aiCallingEnabled: Boolean(seedAutoSos.aiCallingEnabled),
+        immediateCallingMode: Boolean(seedAutoSos.immediateCallingMode),
+        cancellationSeconds: Math.min(
+          60,
+          Math.max(5, Math.floor(seedAutoSos.cancellationSeconds || 10))
+        ),
+        sensitivity: seedAutoSos.sensitivity || "MEDIUM",
+        testMode: Boolean(seedAutoSos.testMode),
+        sendSmsLink: seedAutoSos.sendSmsLink !== false,
+        keepScreenAwake: Boolean(seedAutoSos.keepScreenAwake),
+        contactPriorityOrder: (seedAutoSos.contactPriorityOrder ?? [])
+          .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+          .slice(0, 20)
+          .map((id) => clampStr(id, 128)),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, autoSosPath);
+  }
 }
 
 export interface FirestoreUserListenersCallbacks {
   onProfile: (profile: UserProfile) => void;
   onPreferences: (prefs: SafetyPreferences, isLocationSharingActive: boolean) => void;
+  onAutoSosSettings: (settings: AutoSosSettings) => void;
   onContacts: (contacts: EmergencyContact[]) => void;
   onJourneys: (active: SmartJourney | null, past: PastJourney[]) => void;
   onPlaces: (places: SafetyPlace[]) => void;
   onSosEvents: (events: SosAlertEvent[]) => void;
+  onSosCallAttempts: (attempts: SosCallAttempt[]) => void;
   onPlateCaptures: (captures: PlateCapture[]) => void;
 }
 
@@ -163,6 +206,42 @@ export function subscribeUserSafetyData(
         );
       },
       (err) => handleFirestoreError(err, OperationType.GET, prefsPath)
+    )
+  );
+
+  const autoSosPath = `users/${uid}/private/autoSos`;
+  unsubs.push(
+    onSnapshot(
+      doc(db, "users", uid, "private", "autoSos"),
+      (snap) => {
+        if (!snap.exists()) return;
+        const d = snap.data();
+        const rawOrder = Array.isArray(d.contactPriorityOrder)
+          ? d.contactPriorityOrder
+              .filter((id): id is string => typeof id === "string")
+              .slice(0, 20)
+          : [];
+        callbacks.onAutoSosSettings({
+          enabled: Boolean(d.enabled ?? false),
+          aiCallingEnabled: Boolean(d.aiCallingEnabled ?? false),
+          immediateCallingMode: Boolean(d.immediateCallingMode ?? false),
+          cancellationSeconds: Math.min(
+            60,
+            Math.max(5, Number(d.cancellationSeconds ?? 10))
+          ),
+          sensitivity:
+            d.sensitivity === "LOW" ||
+            d.sensitivity === "MEDIUM" ||
+            d.sensitivity === "HIGH"
+              ? (d.sensitivity as AutoSosSensitivity)
+              : "MEDIUM",
+          testMode: Boolean(d.testMode ?? false),
+          sendSmsLink: d.sendSmsLink !== false,
+          keepScreenAwake: Boolean(d.keepScreenAwake ?? false),
+          contactPriorityOrder: rawOrder,
+        });
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, autoSosPath)
     )
   );
 
@@ -274,6 +353,7 @@ export function subscribeUserSafetyData(
         const list: SosAlertEvent[] = snap.docs.map((docSnap) => {
           const d = docSnap.data();
           const hasCoords = Boolean(d.hasCoordinates);
+          const isActive = String(d.status ?? "RESOLVED") === "ACTIVE";
           return {
             id: String(d.alertCode ?? docSnap.id),
             docId: docSnap.id,
@@ -282,13 +362,75 @@ export function subscribeUserSafetyData(
             latitude: hasCoords ? Number(d.latitude ?? 0) : null,
             longitude: hasCoords ? Number(d.longitude ?? 0) : null,
             notifiedContactsSummary: String(d.notifiedContactsSummary ?? ""),
-            isActive: String(d.status ?? "RESOLVED") === "ACTIVE",
+            isActive,
+            detectionType: (d.detectionType as AutoSosDetectionType) ?? "MANUAL_SOS",
+            isTest: Boolean(d.isTest ?? false),
+            confidenceScore:
+              typeof d.confidenceScore === "number" ? d.confidenceScore : undefined,
+            callStatus: (d.callStatus as AutoSosCallStatus) ?? "NOT_APPLICABLE",
+            answeredByName: typeof d.answeredByName === "string" ? d.answeredByName : "",
+            answeredByPhone: typeof d.answeredByPhone === "string" ? d.answeredByPhone : "",
+            acknowledgementStatus:
+              (d.acknowledgementStatus as AutoSosAcknowledgementStatus) ?? "NONE",
+            acknowledgedByName:
+              typeof d.acknowledgedByName === "string" ? d.acknowledgedByName : "",
+            acknowledgedAtMillis:
+              typeof d.acknowledgedAtMillis === "number" ? d.acknowledgedAtMillis : 0,
+            acknowledgementNote:
+              typeof d.acknowledgementNote === "string" ? d.acknowledgementNote : "",
+            locationSharingStatus:
+              (d.locationSharingStatus as LocationSharingStatus) ??
+              (isActive ? "ACTIVE" : "STOPPED"),
+            locationUpdatedAtMillis:
+              typeof d.locationUpdatedAtMillis === "number"
+                ? d.locationUpdatedAtMillis
+                : Number(d.triggeredAtMillis ?? 0),
+            liveShareToken: typeof d.liveShareToken === "string" ? d.liveShareToken : "",
+            resolvedAtMillis:
+              typeof d.resolvedAtMillis === "number" ? d.resolvedAtMillis : 0,
+            providerSummary:
+              typeof d.providerSummary === "string" ? d.providerSummary : "",
           };
         });
         list.sort((a, b) => b.triggeredAtMillis - a.triggeredAtMillis);
         callbacks.onSosEvents(list);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, sosPath)
+    )
+  );
+
+  const attemptsPath = `users/${uid}/sosCallAttempts`;
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, "users", uid, "sosCallAttempts"), where("ownerId", "==", uid)),
+      (snap) => {
+        const list: SosCallAttempt[] = snap.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            attemptId: docSnap.id,
+            eventDocId: String(d.eventDocId ?? ""),
+            contactId: String(d.contactId ?? ""),
+            contactName: String(d.contactName ?? ""),
+            contactPhone: String(d.contactPhone ?? ""),
+            priorityRank: Number(d.priorityRank ?? 1),
+            provider: String(d.provider ?? ""),
+            providerCallSid: String(d.providerCallSid ?? ""),
+            status: (d.status as CallAttemptStatus) ?? "QUEUED",
+            smsSent: Boolean(d.smsSent ?? false),
+            answeredAtMillis: Number(d.answeredAtMillis ?? 0),
+            endedAtMillis: Number(d.endedAtMillis ?? 0),
+            durationSeconds: Number(d.durationSeconds ?? 0),
+            acknowledged: Boolean(d.acknowledged ?? false),
+            acknowledgementNote: String(d.acknowledgementNote ?? ""),
+            errorMessage: String(d.errorMessage ?? ""),
+            isTest: Boolean(d.isTest ?? false),
+            createdAtMillis: Number(d.createdAtMillis ?? 0),
+          };
+        });
+        list.sort((a, b) => a.priorityRank - b.priorityRank);
+        callbacks.onSosCallAttempts(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, attemptsPath)
     )
   );
 
@@ -354,6 +496,35 @@ export async function savePreferencesRemote(
       isLocationSharingActive: Boolean(isLocationSharingActive),
       sosCallTarget: prefs.sosCallTarget,
       sosTargetContactId: clampStr(prefs.sosTargetContactId ?? "", 128),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveAutoSosSettingsRemote(
+  uid: string,
+  settings: AutoSosSettings
+) {
+  const path = `users/${uid}/private/autoSos`;
+  try {
+    await updateDoc(doc(db, "users", uid, "private", "autoSos"), {
+      enabled: Boolean(settings.enabled),
+      aiCallingEnabled: Boolean(settings.aiCallingEnabled),
+      immediateCallingMode: Boolean(settings.immediateCallingMode),
+      cancellationSeconds: Math.min(
+        60,
+        Math.max(5, Math.floor(settings.cancellationSeconds || 10))
+      ),
+      sensitivity: settings.sensitivity,
+      testMode: Boolean(settings.testMode),
+      sendSmsLink: Boolean(settings.sendSmsLink),
+      keepScreenAwake: Boolean(settings.keepScreenAwake),
+      contactPriorityOrder: (settings.contactPriorityOrder ?? [])
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        .slice(0, 20)
+        .map((id) => clampStr(id, 128)),
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
@@ -570,10 +741,13 @@ export async function recordSosEventRemote(
   const hasCoords = event.latitude !== null && event.longitude !== null;
   try {
     const batch = writeBatch(db);
+    const resolvedNow = Date.now();
     for (const prev of activeEventsToResolve) {
       const prevDocId = sanitizeFirestoreId(prev.docId || prev.id);
       batch.update(doc(db, "users", uid, "sosEvents", prevDocId), {
         status: "RESOLVED",
+        locationSharingStatus: "STOPPED",
+        resolvedAtMillis: resolvedNow,
         updatedAt: serverTimestamp(),
       });
     }
@@ -587,6 +761,27 @@ export async function recordSosEventRemote(
       longitude: hasCoords ? Number(event.longitude) : 0,
       notifiedContactsSummary: clampStr(event.notifiedContactsSummary, 500),
       status: "ACTIVE",
+      detectionType: event.detectionType ?? "MANUAL_SOS",
+      isTest: Boolean(event.isTest ?? false),
+      confidenceScore: Math.min(
+        100,
+        Math.max(0, Math.floor(event.confidenceScore ?? 0))
+      ),
+      callStatus: event.callStatus ?? "NOT_APPLICABLE",
+      answeredByName: clampStr(event.answeredByName ?? "", 120),
+      answeredByPhone: clampStr(event.answeredByPhone ?? "", 32),
+      acknowledgementStatus: event.acknowledgementStatus ?? "NONE",
+      acknowledgedByName: clampStr(event.acknowledgedByName ?? "", 120),
+      acknowledgedAtMillis: Math.max(0, Math.floor(event.acknowledgedAtMillis ?? 0)),
+      acknowledgementNote: clampStr(event.acknowledgementNote ?? "", 240),
+      locationSharingStatus: event.locationSharingStatus ?? "ACTIVE",
+      locationUpdatedAtMillis: Math.max(
+        0,
+        Math.floor(event.locationUpdatedAtMillis ?? event.triggeredAtMillis)
+      ),
+      liveShareToken: clampStr(event.liveShareToken ?? "", 160),
+      resolvedAtMillis: 0,
+      providerSummary: clampStr(event.providerSummary ?? "", 300),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -596,17 +791,148 @@ export async function recordSosEventRemote(
   }
 }
 
+export async function updateSosEventLocationRemote(
+  uid: string,
+  eventDocId: string,
+  location: {
+    locationLabel: string;
+    latitude: number;
+    longitude: number;
+    locationUpdatedAtMillis: number;
+    locationSharingStatus: LocationSharingStatus;
+  }
+) {
+  const safeId = sanitizeFirestoreId(eventDocId);
+  try {
+    await updateDoc(doc(db, "users", uid, "sosEvents", safeId), {
+      locationLabel: clampStr(location.locationLabel, 240) || "GPS unavailable",
+      hasCoordinates: true,
+      latitude: Number(location.latitude),
+      longitude: Number(location.longitude),
+      locationUpdatedAtMillis: Math.max(0, Math.floor(location.locationUpdatedAtMillis)),
+      locationSharingStatus: location.locationSharingStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore benign race if event was just resolved
+  }
+}
+
+export async function syncSosEventDispatchRemote(
+  uid: string,
+  eventDocId: string,
+  patch: {
+    liveShareToken: string;
+    callStatus: AutoSosCallStatus;
+    answeredByName: string;
+    answeredByPhone: string;
+    acknowledgementStatus: AutoSosAcknowledgementStatus;
+    acknowledgedByName: string;
+    acknowledgedAtMillis: number;
+    acknowledgementNote: string;
+    providerSummary: string;
+    locationSharingStatus: LocationSharingStatus;
+  }
+) {
+  const safeId = sanitizeFirestoreId(eventDocId);
+  try {
+    await updateDoc(doc(db, "users", uid, "sosEvents", safeId), {
+      liveShareToken: clampStr(patch.liveShareToken, 160),
+      callStatus: patch.callStatus,
+      answeredByName: clampStr(patch.answeredByName, 120),
+      answeredByPhone: clampStr(patch.answeredByPhone, 32),
+      acknowledgementStatus: patch.acknowledgementStatus,
+      acknowledgedByName: clampStr(patch.acknowledgedByName, 120),
+      acknowledgedAtMillis: Math.max(0, Math.floor(patch.acknowledgedAtMillis)),
+      acknowledgementNote: clampStr(patch.acknowledgementNote, 240),
+      providerSummary: clampStr(patch.providerSummary, 300),
+      locationSharingStatus: patch.locationSharingStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore benign race if event was already resolved
+  }
+}
+
+export async function upsertSosCallAttemptsRemote(
+  uid: string,
+  attempts: SosCallAttempt[],
+  knownById: Map<string, CallAttemptStatus>
+) {
+  for (const att of attempts) {
+    const safeId = sanitizeFirestoreId(att.attemptId);
+    const safeEventId = sanitizeFirestoreId(att.eventDocId);
+    const existingStatus = knownById.get(safeId);
+    if (existingStatus && TERMINAL_CALL_ATTEMPT_STATUSES.has(existingStatus)) {
+      continue;
+    }
+    const ref = doc(db, "users", uid, "sosCallAttempts", safeId);
+    try {
+      if (!existingStatus) {
+        await setDoc(ref, {
+          ownerId: uid,
+          eventDocId: safeEventId,
+          contactId: clampStr(att.contactId, 128),
+          contactName: clampStr(att.contactName, 120) || "Contact",
+          contactPhone: clampStr(att.contactPhone, 32),
+          priorityRank: Math.min(50, Math.max(1, Math.floor(att.priorityRank || 1))),
+          provider: clampStr(att.provider, 32),
+          providerCallSid: clampStr(att.providerCallSid, 128),
+          status: att.status,
+          smsSent: Boolean(att.smsSent),
+          answeredAtMillis: Math.max(0, Math.floor(att.answeredAtMillis || 0)),
+          endedAtMillis: Math.max(0, Math.floor(att.endedAtMillis || 0)),
+          durationSeconds: Math.min(
+            86400,
+            Math.max(0, Math.floor(att.durationSeconds || 0))
+          ),
+          acknowledged: Boolean(att.acknowledged),
+          acknowledgementNote: clampStr(att.acknowledgementNote, 240),
+          errorMessage: clampStr(att.errorMessage, 300),
+          isTest: Boolean(att.isTest),
+          createdAtMillis: Math.max(0, Math.floor(att.createdAtMillis || Date.now())),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(ref, {
+          provider: clampStr(att.provider, 32),
+          providerCallSid: clampStr(att.providerCallSid, 128),
+          status: att.status,
+          smsSent: Boolean(att.smsSent),
+          answeredAtMillis: Math.max(0, Math.floor(att.answeredAtMillis || 0)),
+          endedAtMillis: Math.max(0, Math.floor(att.endedAtMillis || 0)),
+          durationSeconds: Math.min(
+            86400,
+            Math.max(0, Math.floor(att.durationSeconds || 0))
+          ),
+          acknowledged: Boolean(att.acknowledged),
+          acknowledgementNote: clampStr(att.acknowledgementNote, 240),
+          errorMessage: clampStr(att.errorMessage, 300),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      knownById.set(safeId, att.status);
+    } catch {
+      // Ignore benign terminal-state / race errors while syncing
+    }
+  }
+}
+
 export async function resolveSosEventsRemote(
   uid: string,
   activeEvents: SosAlertEvent[]
 ) {
   const path = `users/${uid}/sosEvents`;
   try {
+    const resolvedNow = Date.now();
     const batch = writeBatch(db);
     for (const ev of activeEvents) {
       const docId = sanitizeFirestoreId(ev.docId || ev.id);
       batch.update(doc(db, "users", uid, "sosEvents", docId), {
         status: "RESOLVED",
+        locationSharingStatus: "STOPPED",
+        resolvedAtMillis: resolvedNow,
         updatedAt: serverTimestamp(),
       });
     }
@@ -677,6 +1003,7 @@ export async function clearAllUserDataRemote(
     "contacts",
     "journeys",
     "places",
+    "sosCallAttempts",
     "sosEvents",
     "plateCaptures",
   ] as const;
@@ -699,4 +1026,5 @@ export async function clearAllUserDataRemote(
 
   await saveProfileRemote(uid, defaultProfile);
   await savePreferencesRemote(uid, defaultPrefs, false);
+  await saveAutoSosSettingsRemote(uid, DEFAULT_AUTOSOS_SETTINGS);
 }

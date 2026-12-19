@@ -3,7 +3,9 @@ import {
   BellOff,
   CheckCircle2,
   Cloud,
+  ExternalLink,
   HeartPulse,
+  Link2,
   LogIn,
   LogOut,
   Moon,
@@ -16,16 +18,26 @@ import {
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
+import { AutoSosSettingsCard } from "../components/AutoSosSettingsCard";
+import { PWAInstallCard } from "../components/PWAInstallPrompt";
+import { buildLiveLocationShareUrl } from "../services/autoSosApi";
 import {
+  CALL_STATUS_LABELS,
+  DETECTION_TYPE_LABELS,
   SOS_CALL_TARGET_LABELS,
+  type AutoSosSettings,
+  type CallAttemptStatus,
   type EmergencyContact,
   type ResolvedSosTarget,
   type SafetyPreferences,
+  type SensorMonitorStatus,
   type SosAlertEvent,
+  type SosCallAttempt,
   type SosCallTarget,
   type UserProfile,
+  type VoiceProviderStatusResponse,
 } from "../types/suraksh";
-import { formatDateTimeShort } from "../utils/safetyActions";
+import { formatDateTimeShort, formatTimeClock } from "../utils/safetyActions";
 
 interface ProfileScreenProps {
   authUser: User | null;
@@ -35,13 +47,28 @@ interface ProfileScreenProps {
   onSignOut: () => void;
   profile: UserProfile;
   preferences: SafetyPreferences;
+  autoSos: AutoSosSettings;
+  sensorStatus: SensorMonitorStatus;
+  providerStatus: VoiceProviderStatusResponse | null;
+  isDispatchingAutoSos: boolean;
   contacts: EmergencyContact[];
+  orderedContacts: EmergencyContact[];
   resolvedSosTarget: ResolvedSosTarget;
   sosEvents: SosAlertEvent[];
+  sosCallAttempts: SosCallAttempt[];
   onSaveProfile: (profile: UserProfile) => void;
   onUpdatePreferences: (
     updater: (prev: SafetyPreferences) => SafetyPreferences
   ) => void;
+  onToggleAutoSosEnabled: (next: boolean) => void;
+  onUpdateAutoSosSettings: (
+    updater: (prev: AutoSosSettings) => AutoSosSettings
+  ) => void;
+  onMoveContactPriority: (contactId: string, direction: "up" | "down") => void;
+  onRunAutoSosTest: () => void;
+  onOpenAssistantPreview: () => void;
+  onGoToContacts: () => void;
+  onCopyLiveLink: (url: string) => void;
   onSelectSosTarget: (target: SosCallTarget, contactId: string | null) => void;
   onClearAllData: () => void;
 }
@@ -62,11 +89,24 @@ export function ProfileScreen({
   onSignOut,
   profile,
   preferences,
+  autoSos,
+  sensorStatus,
+  providerStatus,
+  isDispatchingAutoSos,
   contacts,
+  orderedContacts,
   resolvedSosTarget,
   sosEvents,
+  sosCallAttempts,
   onSaveProfile,
   onUpdatePreferences,
+  onToggleAutoSosEnabled,
+  onUpdateAutoSosSettings,
+  onMoveContactPriority,
+  onRunAutoSosTest,
+  onOpenAssistantPreview,
+  onGoToContacts,
+  onCopyLiveLink,
   onSelectSosTarget,
   onClearAllData,
 }: ProfileScreenProps) {
@@ -170,6 +210,8 @@ export function ProfileScreen({
           </button>
         )}
       </section>
+
+      <PWAInstallCard />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left Column: Identity Card + 1-Tap SOS Target */}
@@ -312,6 +354,21 @@ export function ProfileScreen({
               </div>
             )}
           </section>
+
+          <AutoSosSettingsCard
+            settings={autoSos}
+            sensorStatus={sensorStatus}
+            providerStatus={providerStatus}
+            orderedContacts={orderedContacts}
+            isSignedIn={Boolean(authUser)}
+            isDispatching={isDispatchingAutoSos}
+            onToggleEnabled={onToggleAutoSosEnabled}
+            onUpdateSettings={onUpdateAutoSosSettings}
+            onMoveContactPriority={onMoveContactPriority}
+            onRunTest={onRunAutoSosTest}
+            onOpenAssistantPreview={onOpenAssistantPreview}
+            onGoToContacts={onGoToContacts}
+          />
         </div>
 
         {/* Right Column: Safety Preferences + SOS History + Data Reset */}
@@ -374,41 +431,156 @@ export function ProfileScreen({
             />
           </section>
 
-          {/* SOS History */}
+          {/* Emergency Event History */}
           <section className="rounded-3xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] p-6">
             <h2 className="font-display text-lg font-bold text-[#21121B] dark:text-[#FAF3EB]">
-              SOS Alert History
+              Emergency Event History
             </h2>
             {sosEvents.length === 0 ? (
               <p className="mt-2 text-sm text-[#6B5663] dark:text-[#CDB9C4]">
-                No SOS events recorded yet.
+                No emergency events recorded yet.
               </p>
             ) : (
               <ul className="mt-4 divide-y divide-[#EDE3D4] dark:divide-[#3E2036]">
-                {sosEvents.map((event) => (
-                  <li key={event.id} className="py-3 first:pt-0 last:pb-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-sm font-semibold ${
-                          event.isActive
-                            ? "text-[#C81E1E]"
-                            : "text-[#166534] dark:text-[#86EFAC]"
-                        }`}
-                      >
-                        {!event.isActive && (
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                {sosEvents.map((event) => {
+                  const eventKey = event.docId || event.id;
+                  const detectionLabel =
+                    DETECTION_TYPE_LABELS[event.detectionType ?? "MANUAL_SOS"];
+                  const callLabel =
+                    CALL_STATUS_LABELS[event.callStatus ?? "NOT_APPLICABLE"];
+                  const attempts = sosCallAttempts
+                    .filter((a) => a.eventDocId === eventKey)
+                    .sort((a, b) => a.priorityRank - b.priorityRank);
+                  const liveUrl =
+                    event.isActive && event.liveShareToken
+                      ? buildLiveLocationShareUrl(event.liveShareToken)
+                      : "";
+                  const sharingText =
+                    event.locationSharingStatus === "ACTIVE"
+                      ? "Active"
+                      : event.locationSharingStatus === "UNAVAILABLE"
+                      ? "Unavailable"
+                      : "Stopped";
+
+                  return (
+                    <li
+                      key={eventKey}
+                      className="py-3.5 first:pt-0 last:pb-0 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-sm font-semibold ${
+                            event.isActive
+                              ? "text-[#C81E1E]"
+                              : "text-[#166534] dark:text-[#86EFAC]"
+                          }`}
+                        >
+                          {!event.isActive && (
+                            <CheckCircle2
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                          {event.id} ·{" "}
+                          {event.isActive
+                            ? "Active"
+                            : `Resolved${
+                                event.resolvedAtMillis
+                                  ? ` (${formatTimeClock(event.resolvedAtMillis)})`
+                                  : ""
+                              }`}
+                        </span>
+                        <span className="font-mono-tabular text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                          {formatDateTimeShort(event.triggeredAtMillis)}
+                        </span>
+                      </div>
+
+                      <p className="text-xs font-medium text-[#21121B] dark:text-[#FAF3EB]">
+                        {detectionLabel}
+                        {event.isTest ? " · Test" : ""}
+                        {event.confidenceScore && event.confidenceScore > 0
+                          ? ` · ${event.confidenceScore}% confidence`
+                          : ""}
+                      </p>
+
+                      <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                        Call: {callLabel} · Answered:{" "}
+                        {event.answeredByName || "None"} · Acknowledgement:{" "}
+                        {event.acknowledgementStatus === "ACKNOWLEDGED"
+                          ? `Confirmed by ${event.acknowledgedByName || "contact"}`
+                          : "None"}
+                      </p>
+
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                        <span>
+                          Location sharing: {sharingText}
+                          {event.locationUpdatedAtMillis
+                            ? ` (updated ${formatTimeClock(
+                                event.locationUpdatedAtMillis
+                              )})`
+                            : ""}
+                        </span>
+                        {liveUrl && (
+                          <>
+                            <span>·</span>
+                            <button
+                              type="button"
+                              onClick={() => onCopyLiveLink(liveUrl)}
+                              className="inline-flex items-center gap-1 font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline"
+                            >
+                              <Link2 className="h-3 w-3" aria-hidden="true" />
+                              Copy link
+                            </button>
+                            <a
+                              href={liveUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline"
+                            >
+                              <ExternalLink
+                                className="h-3 w-3"
+                                aria-hidden="true"
+                              />
+                              Open
+                            </a>
+                          </>
                         )}
-                        {event.id} · {event.isActive ? "Active" : "Resolved"}
-                      </span>
-                      <span className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                        {formatDateTimeShort(event.triggeredAtMillis)}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-[#6B5663] dark:text-[#CDB9C4]">
-                      Location: {event.locationLabel}
-                    </p>
-                  </li>
-                ))}
+                      </div>
+
+                      <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                        Location: {event.locationLabel}
+                      </p>
+
+                      {event.providerSummary && (
+                        <p className="text-xs text-[#6B5663] dark:text-[#CDB9C4]">
+                          {event.providerSummary}
+                        </p>
+                      )}
+
+                      {attempts.length > 0 && (
+                        <ul className="mt-1.5 space-y-1 border-t border-[#EDE3D4] dark:border-[#3E2036] pt-1.5">
+                          {attempts.map((att) => (
+                            <li
+                              key={att.attemptId}
+                              className="text-xs text-[#6B5663] dark:text-[#CDB9C4]"
+                            >
+                              <span className="font-mono-tabular font-semibold text-[#21121B] dark:text-[#FAF3EB]">
+                                #{att.priorityRank}
+                              </span>{" "}
+                              {att.contactName} · {formatAttemptStatus(att.status)}
+                              {att.smsSent ? " · SMS sent" : ""}
+                              {att.acknowledged ? " · Acknowledged" : ""}
+                              {att.durationSeconds > 0
+                                ? ` · ${att.durationSeconds}s`
+                                : ""}
+                              {att.errorMessage ? ` · ${att.errorMessage}` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -559,6 +731,37 @@ export function ProfileScreen({
       )}
     </div>
   );
+}
+
+function formatAttemptStatus(status: CallAttemptStatus): string {
+  switch (status) {
+    case "QUEUED":
+      return "Queued";
+    case "INITIATING":
+      return "Dialing";
+    case "RINGING":
+      return "Ringing";
+    case "IN_PROGRESS":
+      return "In progress";
+    case "ANSWERED":
+      return "Answered";
+    case "COMPLETED":
+      return "Completed";
+    case "ACKNOWLEDGED":
+      return "Acknowledged";
+    case "NO_ANSWER":
+      return "No answer";
+    case "BUSY":
+      return "Busy";
+    case "FAILED":
+      return "Failed";
+    case "CANCELED":
+      return "Canceled";
+    case "UNCONFIGURED":
+      return "Not configured";
+    case "SKIPPED_BLOCKED":
+      return "Skipped";
+  }
 }
 
 function PreferenceRow({

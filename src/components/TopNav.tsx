@@ -35,7 +35,7 @@ export function TopNav({
   return (
     <>
       {/* Desktop & Tablet Header — Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 border-b border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0]/95 dark:bg-[#160812]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 pt-safe border-b border-[#E3D6C5] dark:border-[#5B3650] bg-[#FAF6F0]/95 dark:bg-[#160812]/95 backdrop-blur-md">
         <div className="mx-auto flex h-14 md:h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
           {/* Zone 1: Single-element Brand Wordmark */}
           <button
@@ -104,7 +104,7 @@ export function TopNav({
       {/* Mobile Bottom Tab Bar — Ergonomic Thumb Zone (<= 15% mobile sticky cap) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF]/95 dark:bg-[#220E1C]/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-40 pb-safe border-t border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF]/95 dark:bg-[#220E1C]/95 backdrop-blur-md md:hidden"
       >
         <div className="grid h-16 grid-cols-5 items-center">
           {NAV_ITEMS.map((item) => {

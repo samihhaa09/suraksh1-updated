@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   onAuthStateChanged,
   signInWithPopup,
@@ -6,6 +6,14 @@ import {
   type User,
 } from "firebase/auth";
 import { auth, googleProvider } from "../firebase";
+import {
+  fetchVoiceProviderStatus,
+  pollAutoSosSessionStatus,
+  pushAutoSosLocation,
+  resolveAutoSosBackend,
+  triggerAutoSosBackend,
+  type ServerSessionSnapshotDto,
+} from "../services/autoSosApi";
 import {
   checkInJourneyRemote,
   clearAllUserDataRemote,
@@ -17,6 +25,7 @@ import {
   recordSosEventRemote,
   resolveSosEventsRemote,
   sanitizeFirestoreId,
+  saveAutoSosSettingsRemote,
   savePlateCaptureRemote,
   savePreferencesRemote,
   saveProfileRemote,
@@ -24,26 +33,43 @@ import {
   setPrimaryContactRemote,
   startJourneyRemote,
   subscribeUserSafetyData,
+  syncSosEventDispatchRemote,
   toggleContactAutoShareRemote,
   updatePlateNumberRemote,
+  updateSosEventLocationRemote,
   upsertContactRemote,
+  upsertSosCallAttemptsRemote,
 } from "../services/firestoreSync";
 import {
+  DEFAULT_AUTOSOS_SETTINGS,
+  type AutoSosCallStatus,
+  type AutoSosDetectionType,
+  type AutoSosSettings,
+  type CallAttemptStatus,
   type DeviceLocation,
   type EmergencyContact,
+  type FallDetectionResult,
   type PastJourney,
   type PlateCapture,
   type ResolvedSosTarget,
   type SafetyPlace,
   type SafetyPlaceCategory,
   type SafetyPreferences,
+  type SensorMonitorStatus,
   type SmartJourney,
   type SosAlertEvent,
+  type SosCallAttempt,
   type SosCallTarget,
   type TransportMode,
   type UserProfile,
+  type VoiceProviderStatusResponse,
   resolveSosTarget,
 } from "../types/suraksh";
+import {
+  FallImpactDetector,
+  requestMotionSensorPermission,
+  runSyntheticFallWaveformTest,
+} from "../utils/fallDetector";
 import {
   formatTimeClock,
   resizeImageFileToDataUrl,
@@ -51,16 +77,26 @@ import {
 import { sirenEngine, triggerHapticCue } from "../utils/sirenStrobe";
 
 const STORAGE_KEY = "suraksh_web_state_v1";
+const LIVE_GPS_PUSH_INTERVAL_MS = 15_000;
+const SESSION_POLL_INTERVAL_MS = 4_000;
+
+export interface PendingAutoSosDetection {
+  result: FallDetectionResult;
+  isTest: boolean;
+  remainingSeconds: number;
+}
 
 interface PersistedSurakshData {
   userProfile: UserProfile;
   preferences: SafetyPreferences;
+  autoSos: AutoSosSettings;
   contacts: EmergencyContact[];
   isLocationSharingActive: boolean;
   activeJourney: SmartJourney | null;
   pastJourneys: PastJourney[];
   savedPlaces: SafetyPlace[];
   sosEvents: SosAlertEvent[];
+  sosCallAttempts: SosCallAttempt[];
   plateCaptures: PlateCapture[];
 }
 
@@ -86,12 +122,14 @@ const DEFAULT_PREFERENCES: SafetyPreferences = {
 const DEFAULT_PERSISTED_DATA: PersistedSurakshData = {
   userProfile: DEFAULT_PROFILE,
   preferences: DEFAULT_PREFERENCES,
+  autoSos: DEFAULT_AUTOSOS_SETTINGS,
   contacts: [],
   isLocationSharingActive: false,
   activeJourney: null,
   pastJourneys: [],
   savedPlaces: [],
   sosEvents: [],
+  sosCallAttempts: [],
   plateCaptures: [],
 };
 
@@ -100,15 +138,28 @@ function loadInitialData(): PersistedSurakshData {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PERSISTED_DATA;
     const parsed = JSON.parse(raw) as Partial<PersistedSurakshData>;
+    const rawAutoSos: Partial<AutoSosSettings> = parsed.autoSos ?? {};
     return {
       userProfile: { ...DEFAULT_PROFILE, ...(parsed.userProfile ?? {}) },
       preferences: { ...DEFAULT_PREFERENCES, ...(parsed.preferences ?? {}) },
+      autoSos: {
+        ...DEFAULT_AUTOSOS_SETTINGS,
+        ...rawAutoSos,
+        contactPriorityOrder: Array.isArray(rawAutoSos.contactPriorityOrder)
+          ? rawAutoSos.contactPriorityOrder.filter(
+              (id): id is string => typeof id === "string"
+            )
+          : [],
+      },
       contacts: Array.isArray(parsed.contacts) ? parsed.contacts : [],
       isLocationSharingActive: Boolean(parsed.isLocationSharingActive),
       activeJourney: parsed.activeJourney ?? null,
       pastJourneys: Array.isArray(parsed.pastJourneys) ? parsed.pastJourneys : [],
       savedPlaces: Array.isArray(parsed.savedPlaces) ? parsed.savedPlaces : [],
       sosEvents: Array.isArray(parsed.sosEvents) ? parsed.sosEvents : [],
+      sosCallAttempts: Array.isArray(parsed.sosCallAttempts)
+        ? parsed.sosCallAttempts
+        : [],
       plateCaptures: Array.isArray(parsed.plateCaptures) ? parsed.plateCaptures : [],
     };
   } catch {
@@ -121,6 +172,29 @@ function generateId(): string {
     return crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function mapServerAttempts(snapshot: ServerSessionSnapshotDto): SosCallAttempt[] {
+  return (snapshot.attempts ?? []).map((a) => ({
+    attemptId: a.attemptId,
+    eventDocId: snapshot.eventDocId,
+    contactId: a.contactId,
+    contactName: a.contactName,
+    contactPhone: a.contactPhone,
+    priorityRank: a.priorityRank,
+    provider: a.provider,
+    providerCallSid: a.providerCallSid,
+    status: a.status,
+    smsSent: a.smsSent,
+    answeredAtMillis: a.answeredAtMillis,
+    endedAtMillis: a.endedAtMillis,
+    durationSeconds: a.durationSeconds,
+    acknowledged: a.acknowledged,
+    acknowledgementNote: a.acknowledgementNote,
+    errorMessage: a.errorMessage,
+    isTest: a.isTest,
+    createdAtMillis: a.createdAtMillis,
+  }));
 }
 
 export function useSurakshStore() {
@@ -143,6 +217,26 @@ export function useSurakshStore() {
   const [statusBannerMessage, setStatusBannerMessage] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
+  const [sensorStatus, setSensorStatus] = useState<SensorMonitorStatus>("DISABLED");
+  const [providerStatus, setProviderStatus] =
+    useState<VoiceProviderStatusResponse | null>(null);
+  const [pendingDetection, setPendingDetection] =
+    useState<PendingAutoSosDetection | null>(null);
+  const [isDispatchingAutoSos, setIsDispatchingAutoSos] = useState(false);
+
+  const knownAttemptStatusesRef = useRef<Map<string, CallAttemptStatus>>(new Map());
+  const lastSyncedSessionUpdatedAtRef = useRef<Map<string, number>>(new Map());
+  const detectorRef = useRef<FallImpactDetector | null>(null);
+  const dispatchInFlightRef = useRef(false);
+  const lastLocationPushMsRef = useRef(0);
+  const handleFallDetectedRef = useRef<(result: FallDetectionResult) => void>(() => {});
+  const activateAutoSosRef = useRef<
+    (result: FallDetectionResult | null, isTest: boolean) => Promise<void>
+  >(async () => {});
+  const applySessionSnapshotRef = useRef<
+    (snapshot: ServerSessionSnapshotDto, uid: string | null, cloudReady: boolean) => void
+  >(() => {});
+
   const showBanner = useCallback((message: string) => {
     setStatusBannerMessage(message);
   }, []);
@@ -157,6 +251,17 @@ export function useSurakshStore() {
     });
   }, []);
 
+  const refreshProviderStatus = useCallback(async () => {
+    const status = await fetchVoiceProviderStatus();
+    if (status) {
+      setProviderStatus(status);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshProviderStatus();
+  }, [refreshProviderStatus]);
+
   // Listen to Firebase Auth state
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
@@ -164,6 +269,8 @@ export function useSurakshStore() {
       setAuthReady(true);
       if (!user) {
         setIsCloudReady(false);
+        knownAttemptStatusesRef.current.clear();
+        lastSyncedSessionUpdatedAtRef.current.clear();
       }
     });
     return () => unsub();
@@ -187,7 +294,8 @@ export function useSurakshStore() {
           displayName,
           localSeed.userProfile,
           localSeed.preferences,
-          localSeed.isLocationSharingActive
+          localSeed.isLocationSharingActive,
+          localSeed.autoSos
         );
         if (cancelled) return;
 
@@ -201,6 +309,8 @@ export function useSurakshStore() {
               preferences,
               isLocationSharingActive,
             })),
+          onAutoSosSettings: (autoSos) =>
+            setPersisted((prev) => ({ ...prev, autoSos })),
           onContacts: (contacts) =>
             setPersisted((prev) => ({ ...prev, contacts })),
           onJourneys: (activeJourney, pastJourneys) =>
@@ -209,6 +319,14 @@ export function useSurakshStore() {
             setPersisted((prev) => ({ ...prev, savedPlaces })),
           onSosEvents: (sosEvents) =>
             setPersisted((prev) => ({ ...prev, sosEvents })),
+          onSosCallAttempts: (sosCallAttempts) => {
+            const nextMap = new Map<string, CallAttemptStatus>();
+            for (const att of sosCallAttempts) {
+              nextMap.set(sanitizeFirestoreId(att.attemptId), att.status);
+            }
+            knownAttemptStatusesRef.current = nextMap;
+            setPersisted((prev) => ({ ...prev, sosCallAttempts }));
+          },
           onPlateCaptures: (plateCaptures) =>
             setPersisted((prev) => ({ ...prev, plateCaptures })),
         });
@@ -234,13 +352,20 @@ export function useSurakshStore() {
     }
   }, [persisted]);
 
-  // Sync dark mode class on <html>
+  // Sync dark mode class on <html> and mobile status-bar theme-color
   useEffect(() => {
     const root = document.documentElement;
     if (persisted.preferences.darkMode) {
       root.classList.add("dark");
     } else {
       root.classList.remove("dark");
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute(
+        "content",
+        persisted.preferences.darkMode ? "#160812" : "#3A112F"
+      );
     }
   }, [persisted.preferences.darkMode]);
 
@@ -253,10 +378,11 @@ export function useSurakshStore() {
     return () => window.clearInterval(id);
   }, [persisted.activeJourney]);
 
-  // Cleanup siren audio/torch on unmount
+  // Cleanup siren audio/torch and sensor detector on unmount
   useEffect(() => {
     return () => {
       sirenEngine.stop();
+      detectorRef.current?.stop();
     };
   }, []);
 
@@ -320,10 +446,109 @@ export function useSurakshStore() {
     [persisted.sosEvents]
   );
 
+  const orderedContacts = useMemo<EmergencyContact[]>(() => {
+    const order = persisted.autoSos.contactPriorityOrder;
+    const byId = new Map(persisted.contacts.map((c) => [c.id, c]));
+    const placed = new Set<string>();
+    const result: EmergencyContact[] = [];
+    for (const id of order) {
+      const contact = byId.get(id);
+      if (contact && !placed.has(id)) {
+        result.push(contact);
+        placed.add(id);
+      }
+    }
+    const remaining = persisted.contacts
+      .filter((c) => !placed.has(c.id))
+      .sort((a, b) => {
+        if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+        return a.createdAt - b.createdAt;
+      });
+    return [...result, ...remaining];
+  }, [persisted.contacts, persisted.autoSos.contactPriorityOrder]);
+
   const resolvedSosTarget = useMemo<ResolvedSosTarget>(
     () => resolveSosTarget(persisted.preferences, persisted.contacts),
     [persisted.preferences, persisted.contacts]
   );
+
+  const applySessionSnapshot = useCallback(
+    (snapshot: ServerSessionSnapshotDto, uid: string | null, cloudReady: boolean) => {
+      const mappedAttempts = mapServerAttempts(snapshot);
+      const isResolved = snapshot.status === "RESOLVED";
+
+      setPersisted((prev) => ({
+        ...prev,
+        sosEvents: prev.sosEvents.map((ev) => {
+          const evDocId = ev.docId || ev.id;
+          if (evDocId !== snapshot.eventDocId) return ev;
+          return {
+            ...ev,
+            isActive: isResolved ? false : ev.isActive,
+            liveShareToken: snapshot.liveShareToken || ev.liveShareToken || "",
+            callStatus: snapshot.callStatus,
+            answeredByName: snapshot.answeredByName,
+            answeredByPhone: snapshot.answeredByPhone,
+            acknowledgementStatus: snapshot.acknowledgementStatus,
+            acknowledgedByName: snapshot.acknowledgedByName,
+            acknowledgedAtMillis: snapshot.acknowledgedAtMillis,
+            acknowledgementNote: snapshot.acknowledgementNote,
+            providerSummary: snapshot.providerSummary,
+            locationSharingStatus: snapshot.locationSharingStatus,
+            locationUpdatedAtMillis:
+              snapshot.locationUpdatedAtMillis || ev.locationUpdatedAtMillis,
+            locationLabel: snapshot.locationLabel || ev.locationLabel,
+            latitude:
+              snapshot.latitude !== null ? snapshot.latitude : ev.latitude,
+            longitude:
+              snapshot.longitude !== null ? snapshot.longitude : ev.longitude,
+            resolvedAtMillis:
+              snapshot.resolvedAtMillis || ev.resolvedAtMillis || 0,
+          };
+        }),
+        sosCallAttempts: [
+          ...prev.sosCallAttempts.filter(
+            (a) => a.eventDocId !== snapshot.eventDocId
+          ),
+          ...mappedAttempts,
+        ],
+      }));
+
+      if (uid && cloudReady) {
+        const prevUpdated = lastSyncedSessionUpdatedAtRef.current.get(
+          snapshot.eventDocId
+        );
+        if (prevUpdated !== snapshot.updatedAtMillis) {
+          lastSyncedSessionUpdatedAtRef.current.set(
+            snapshot.eventDocId,
+            snapshot.updatedAtMillis
+          );
+          void syncSosEventDispatchRemote(uid, snapshot.eventDocId, {
+            liveShareToken: snapshot.liveShareToken || "",
+            callStatus: snapshot.callStatus,
+            answeredByName: snapshot.answeredByName || "",
+            answeredByPhone: snapshot.answeredByPhone || "",
+            acknowledgementStatus: snapshot.acknowledgementStatus,
+            acknowledgedByName: snapshot.acknowledgedByName || "",
+            acknowledgedAtMillis: snapshot.acknowledgedAtMillis || 0,
+            acknowledgementNote: snapshot.acknowledgementNote || "",
+            providerSummary: snapshot.providerSummary || "",
+            locationSharingStatus: snapshot.locationSharingStatus,
+          });
+          if (mappedAttempts.length > 0) {
+            void upsertSosCallAttemptsRemote(
+              uid,
+              mappedAttempts,
+              knownAttemptStatusesRef.current
+            );
+          }
+        }
+      }
+    },
+    []
+  );
+
+  applySessionSnapshotRef.current = applySessionSnapshot;
 
   const refreshDeviceLocation = useCallback(
     (silent = false) => {
@@ -405,11 +630,442 @@ export function useSurakshStore() {
     surfaceAsyncError,
   ]);
 
+  // AutoSOS Settings & Priority
+  const updateAutoSosSettings = useCallback(
+    (updater: (prev: AutoSosSettings) => AutoSosSettings) => {
+      const updated = updater(persisted.autoSos);
+      setPersisted((prev) => ({ ...prev, autoSos: updated }));
+      if (authUser && isCloudReady) {
+        void saveAutoSosSettingsRemote(authUser.uid, updated).catch(
+          surfaceAsyncError
+        );
+      }
+    },
+    [authUser, isCloudReady, persisted.autoSos, surfaceAsyncError]
+  );
+
+  const toggleAutoSosEnabled = useCallback(
+    async (next: boolean) => {
+      if (!next) {
+        updateAutoSosSettings((prev) => ({ ...prev, enabled: false }));
+        setPendingDetection(null);
+        showBanner("Automatic fall/impact detection disabled.");
+        return;
+      }
+
+      const permission = await requestMotionSensorPermission();
+      if (permission === "denied") {
+        setSensorStatus("PERMISSION_DENIED");
+        showBanner(
+          "Motion sensor permission was denied. Allow motion and orientation access in browser settings to enable AutoSOS."
+        );
+        return;
+      }
+
+      updateAutoSosSettings((prev) => ({ ...prev, enabled: true }));
+      if (permission === "unsupported") {
+        setSensorStatus("UNSUPPORTED");
+        showBanner(
+          "AutoSOS saved as enabled. This browser does not expose motion sensors; use a phone browser or the Android companion service."
+        );
+      } else {
+        showBanner(
+          "AutoSOS monitoring active while Suraksh stays open on screen."
+        );
+      }
+    },
+    [updateAutoSosSettings, showBanner]
+  );
+
+  const moveContactPriority = useCallback(
+    (contactId: string, direction: "up" | "down") => {
+      const ids = orderedContacts.map((c) => c.id);
+      const idx = ids.indexOf(contactId);
+      if (idx === -1) return;
+      const swapIdx = direction === "up" ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= ids.length) return;
+      const nextIds = [...ids];
+      const temp = nextIds[idx];
+      nextIds[idx] = nextIds[swapIdx];
+      nextIds[swapIdx] = temp;
+      triggerHapticCue(persisted.preferences.hapticFeedbackEnabled, "soft");
+      updateAutoSosSettings((prev) => ({
+        ...prev,
+        contactPriorityOrder: nextIds.slice(0, 20),
+      }));
+    },
+    [
+      orderedContacts,
+      persisted.preferences.hapticFeedbackEnabled,
+      updateAutoSosSettings,
+    ]
+  );
+
+  const activateAutoSosEmergency = useCallback(
+    async (result: FallDetectionResult | null, isTest: boolean) => {
+      if (dispatchInFlightRef.current) return;
+      dispatchInFlightRef.current = true;
+      setIsDispatchingAutoSos(true);
+
+      try {
+        if (!persisted.preferences.silentSosMode) {
+          triggerHapticCue(persisted.preferences.hapticFeedbackEnabled, "sos");
+        }
+
+        const now = Date.now();
+        const fallbackLoc = [
+          persisted.userProfile.neighborhood,
+          persisted.userProfile.city,
+        ]
+          .filter((s) => s.trim().length > 0)
+          .join(", ");
+        const locationLabel =
+          deviceLocation?.addressLabel || fallbackLoc || "GPS unavailable";
+
+        const detectionType: AutoSosDetectionType = isTest
+          ? "TEST_AUTOSOS"
+          : result?.detectionType ?? "POSSIBLE_FALL_IMPACT";
+
+        const shouldCall = !isTest && persisted.autoSos.aiCallingEnabled;
+        const shouldSms = !isTest && persisted.autoSos.sendSmsLink;
+        const initialCallStatus: AutoSosCallStatus = isTest
+          ? "TEST_ONLY"
+          : shouldCall
+          ? "PENDING"
+          : "NOT_APPLICABLE";
+
+        const randomCode = Math.floor(1000 + Math.random() * 9000);
+        const docId = sanitizeFirestoreId(generateId());
+        const alertCode = isTest ? `TEST-${randomCode}` : `SOS-${randomCode}`;
+
+        const contactNames = orderedContacts
+          .slice(0, 5)
+          .map((c) => `${c.name} (${c.relation})`)
+          .join(", ");
+        const summary = isTest
+          ? `Test AutoSOS · No phone call or SMS placed${
+              contactNames ? ` · Queue: ${contactNames}` : ""
+            }`
+          : orderedContacts.length === 0
+          ? "AutoSOS · No emergency contacts saved"
+          : `AutoSOS · Priority contacts: ${contactNames}`;
+
+        const event: SosAlertEvent = {
+          id: alertCode,
+          docId,
+          triggeredAtMillis: now,
+          locationLabel,
+          latitude: deviceLocation?.latitude ?? null,
+          longitude: deviceLocation?.longitude ?? null,
+          notifiedContactsSummary: summary,
+          isActive: true,
+          detectionType,
+          isTest,
+          confidenceScore: result?.confidenceScore ?? 0,
+          callStatus: initialCallStatus,
+          answeredByName: "",
+          answeredByPhone: "",
+          acknowledgementStatus: "NONE",
+          acknowledgedByName: "",
+          acknowledgedAtMillis: 0,
+          acknowledgementNote: "",
+          locationSharingStatus: authUser ? "ACTIVE" : "UNAVAILABLE",
+          locationUpdatedAtMillis: now,
+          liveShareToken: "",
+          resolvedAtMillis: 0,
+          providerSummary: isTest
+            ? "Test mode — no outbound phone call or SMS placed."
+            : shouldCall
+            ? "Contacting Suraksh backend..."
+            : "Automatic AI calling is disabled.",
+        };
+
+        const previousActive = persisted.sosEvents.filter((e) => e.isActive);
+        lastLocationPushMsRef.current = 0;
+
+        setPersisted((prev) => ({
+          ...prev,
+          isLocationSharingActive: true,
+          sosEvents: [
+            event,
+            ...prev.sosEvents.map((e) =>
+              e.isActive
+                ? {
+                    ...e,
+                    isActive: false,
+                    locationSharingStatus: "STOPPED" as const,
+                    resolvedAtMillis: now,
+                  }
+                : e
+            ),
+          ],
+        }));
+
+        refreshDeviceLocation(true);
+
+        if (authUser && isCloudReady) {
+          await recordSosEventRemote(authUser.uid, event, docId, previousActive);
+          void savePreferencesRemote(
+            authUser.uid,
+            persisted.preferences,
+            true
+          ).catch(surfaceAsyncError);
+        }
+
+        if (authUser && previousActive.length > 0) {
+          for (const prev of previousActive) {
+            void resolveAutoSosBackend(prev.docId || prev.id);
+          }
+        }
+
+        const resp = await triggerAutoSosBackend({
+          eventDocId: docId,
+          alertCode,
+          detectionType,
+          isTest,
+          confidenceScore: result?.confidenceScore ?? 0,
+          aiCallingEnabled: shouldCall,
+          sendSmsLink: shouldSms,
+          userProfile: persisted.userProfile,
+          location: {
+            latitude: deviceLocation?.latitude ?? null,
+            longitude: deviceLocation?.longitude ?? null,
+            addressLabel: locationLabel,
+          },
+          contacts: orderedContacts,
+        });
+
+        if (resp.ok) {
+          applySessionSnapshot(resp.data, authUser?.uid ?? null, isCloudReady);
+          if (resp.data.callStatus === "TEST_ONLY") {
+            showBanner(
+              "Test AutoSOS logged. No phone call or SMS was placed. Live-location link ready to inspect."
+            );
+          } else if (resp.data.callStatus === "UNCONFIGURED") {
+            showBanner(
+              "AutoSOS alert activated, but the voice provider is not configured. No phone call was placed."
+            );
+          } else if (
+            resp.data.callStatus === "INITIATING" ||
+            resp.data.callStatus === "RINGING" ||
+            resp.data.callStatus === "PENDING"
+          ) {
+            showBanner(
+              resp.data.providerSummary ||
+                "AutoSOS activated — initiating AI voice call to your priority contact."
+            );
+          } else if (resp.data.callStatus === "FAILED") {
+            showBanner(
+              resp.data.providerSummary ||
+                "AutoSOS activated, but outbound calling failed. Please dial your contact directly."
+            );
+          } else if (resp.data.callStatus === "NOT_APPLICABLE") {
+            showBanner(
+              "AutoSOS alert activated with live-location sharing. Automatic AI calling is off."
+            );
+          } else {
+            showBanner(resp.data.providerSummary || "AutoSOS alert activated.");
+          }
+        } else {
+          const fallbackStatus: AutoSosCallStatus = isTest
+            ? "TEST_ONLY"
+            : shouldCall
+            ? authUser
+              ? "FAILED"
+              : "UNCONFIGURED"
+            : "NOT_APPLICABLE";
+          setPersisted((prev) => ({
+            ...prev,
+            sosEvents: prev.sosEvents.map((e) =>
+              (e.docId || e.id) === docId
+                ? {
+                    ...e,
+                    callStatus: fallbackStatus,
+                    locationSharingStatus: "UNAVAILABLE",
+                    providerSummary: resp.error,
+                  }
+                : e
+            ),
+          }));
+          if (authUser && isCloudReady) {
+            void syncSosEventDispatchRemote(authUser.uid, docId, {
+              liveShareToken: "",
+              callStatus: fallbackStatus,
+              answeredByName: "",
+              answeredByPhone: "",
+              acknowledgementStatus: "NONE",
+              acknowledgedByName: "",
+              acknowledgedAtMillis: 0,
+              acknowledgementNote: "",
+              providerSummary: resp.error,
+              locationSharingStatus: "UNAVAILABLE",
+            });
+          }
+          showBanner(resp.error);
+        }
+      } catch (err) {
+        surfaceAsyncError(err);
+      } finally {
+        dispatchInFlightRef.current = false;
+        setIsDispatchingAutoSos(false);
+      }
+    },
+    [
+      applySessionSnapshot,
+      authUser,
+      deviceLocation,
+      isCloudReady,
+      orderedContacts,
+      persisted.autoSos.aiCallingEnabled,
+      persisted.autoSos.sendSmsLink,
+      persisted.preferences,
+      persisted.sosEvents,
+      persisted.userProfile,
+      refreshDeviceLocation,
+      showBanner,
+      surfaceAsyncError,
+    ]
+  );
+
+  activateAutoSosRef.current = activateAutoSosEmergency;
+
+  const handleFallDetected = useCallback(
+    (result: FallDetectionResult) => {
+      if (activeSosEvent || pendingDetection || dispatchInFlightRef.current) {
+        return;
+      }
+      const isTest = result.isSyntheticTest || persisted.autoSos.testMode;
+      if (persisted.autoSos.immediateCallingMode) {
+        void activateAutoSosEmergency(result, isTest);
+        return;
+      }
+      if (!persisted.preferences.silentSosMode) {
+        triggerHapticCue(persisted.preferences.hapticFeedbackEnabled, "sos");
+      }
+      setPendingDetection({
+        result,
+        isTest,
+        remainingSeconds: Math.max(5, persisted.autoSos.cancellationSeconds),
+      });
+    },
+    [
+      activateAutoSosEmergency,
+      activeSosEvent,
+      pendingDetection,
+      persisted.autoSos.cancellationSeconds,
+      persisted.autoSos.immediateCallingMode,
+      persisted.autoSos.testMode,
+      persisted.preferences.hapticFeedbackEnabled,
+      persisted.preferences.silentSosMode,
+    ]
+  );
+
+  handleFallDetectedRef.current = handleFallDetected;
+
+  // Manage FallImpactDetector lifecycle
+  useEffect(() => {
+    if (!persisted.autoSos.enabled) {
+      if (detectorRef.current) {
+        detectorRef.current.stop();
+        detectorRef.current = null;
+      } else {
+        setSensorStatus((prev) =>
+          prev === "PERMISSION_DENIED" ? prev : "DISABLED"
+        );
+      }
+      return;
+    }
+
+    const detector = new FallImpactDetector(
+      {
+        onDetected: (result) => handleFallDetectedRef.current(result),
+        onStatusChange: (status) => setSensorStatus(status),
+      },
+      persisted.autoSos.sensitivity
+    );
+    detectorRef.current = detector;
+    void detector.setKeepScreenAwake(persisted.autoSos.keepScreenAwake);
+    detector.start();
+
+    return () => {
+      detector.stop();
+      if (detectorRef.current === detector) {
+        detectorRef.current = null;
+      }
+    };
+    // Sensitivity and wakeLock are updated live via dedicated effects below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persisted.autoSos.enabled]);
+
+  useEffect(() => {
+    detectorRef.current?.setSensitivity(persisted.autoSos.sensitivity);
+  }, [persisted.autoSos.sensitivity]);
+
+  useEffect(() => {
+    void detectorRef.current?.setKeepScreenAwake(persisted.autoSos.keepScreenAwake);
+  }, [persisted.autoSos.keepScreenAwake]);
+
+  // Countdown timer when optional cancellation window is active
+  useEffect(() => {
+    if (!pendingDetection) return;
+    const timer = window.setTimeout(() => {
+      if (pendingDetection.remainingSeconds <= 1) {
+        const snapshot = pendingDetection;
+        setPendingDetection(null);
+        void activateAutoSosRef.current(snapshot.result, snapshot.isTest);
+      } else {
+        setPendingDetection((prev) =>
+          prev
+            ? { ...prev, remainingSeconds: prev.remainingSeconds - 1 }
+            : null
+        );
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [pendingDetection]);
+
+  const cancelPendingAutoSos = useCallback(() => {
+    setPendingDetection(null);
+    triggerHapticCue(persisted.preferences.hapticFeedbackEnabled, "soft");
+    showBanner("AutoSOS alert cancelled.");
+  }, [persisted.preferences.hapticFeedbackEnabled, showBanner]);
+
+  const confirmPendingAutoSosNow = useCallback(() => {
+    if (!pendingDetection) return;
+    const snapshot = pendingDetection;
+    setPendingDetection(null);
+    void activateAutoSosEmergency(snapshot.result, snapshot.isTest);
+  }, [activateAutoSosEmergency, pendingDetection]);
+
+  const runAutoSosTest = useCallback(() => {
+    if (activeSosEvent) {
+      showBanner("Resolve the currently active SOS alert before running a test.");
+      return;
+    }
+    const result = runSyntheticFallWaveformTest(persisted.autoSos.sensitivity);
+    if (!result) {
+      showBanner(
+        "Synthetic drop waveform did not cross the selected sensitivity threshold."
+      );
+      return;
+    }
+    handleFallDetected(result);
+  }, [
+    activeSosEvent,
+    handleFallDetected,
+    persisted.autoSos.sensitivity,
+    showBanner,
+  ]);
+
   const triggerOneTapSos = useCallback((): ResolvedSosTarget => {
     const target = resolveSosTarget(persisted.preferences, persisted.contacts);
     triggerHapticCue(persisted.preferences.hapticFeedbackEnabled, "sos");
 
-    const fallbackLoc = [persisted.userProfile.neighborhood, persisted.userProfile.city]
+    const now = Date.now();
+    const fallbackLoc = [
+      persisted.userProfile.neighborhood,
+      persisted.userProfile.city,
+    ]
       .filter((s) => s.trim().length > 0)
       .join(", ");
 
@@ -431,40 +1087,89 @@ export function useSurakshStore() {
 
     const randomCode = Math.floor(1000 + Math.random() * 9000);
     const docId = sanitizeFirestoreId(generateId());
+    const alertCode = `SOS-${randomCode}`;
     const event: SosAlertEvent = {
-      id: `SOS-${randomCode}`,
+      id: alertCode,
       docId,
-      triggeredAtMillis: Date.now(),
+      triggeredAtMillis: now,
       locationLabel,
       latitude: deviceLocation?.latitude ?? null,
       longitude: deviceLocation?.longitude ?? null,
       notifiedContactsSummary: summary,
       isActive: true,
+      detectionType: "MANUAL_SOS",
+      isTest: false,
+      confidenceScore: 0,
+      callStatus: "NOT_APPLICABLE",
+      answeredByName: "",
+      answeredByPhone: "",
+      acknowledgementStatus: "NONE",
+      acknowledgedByName: "",
+      acknowledgedAtMillis: 0,
+      acknowledgementNote: "",
+      locationSharingStatus: authUser ? "ACTIVE" : "UNAVAILABLE",
+      locationUpdatedAtMillis: now,
+      liveShareToken: "",
+      resolvedAtMillis: 0,
+      providerSummary: "Manual 1-tap SOS.",
     };
 
     const previousActive = persisted.sosEvents.filter((e) => e.isActive);
+    lastLocationPushMsRef.current = 0;
+    setPendingDetection(null);
 
     setPersisted((prev) => ({
       ...prev,
       isLocationSharingActive: true,
       sosEvents: [
         event,
-        ...prev.sosEvents.map((e) => ({ ...e, isActive: false })),
+        ...prev.sosEvents.map((e) =>
+          e.isActive
+            ? {
+                ...e,
+                isActive: false,
+                locationSharingStatus: "STOPPED" as const,
+                resolvedAtMillis: now,
+              }
+            : e
+        ),
       ],
     }));
 
     if (authUser && isCloudReady) {
-      void recordSosEventRemote(
-        authUser.uid,
-        event,
-        docId,
-        previousActive
-      ).catch(surfaceAsyncError);
-      void savePreferencesRemote(
-        authUser.uid,
-        persisted.preferences,
-        true
-      ).catch(surfaceAsyncError);
+      const uid = authUser.uid;
+      void (async () => {
+        try {
+          await recordSosEventRemote(uid, event, docId, previousActive);
+          void savePreferencesRemote(uid, persisted.preferences, true).catch(
+            surfaceAsyncError
+          );
+          for (const prev of previousActive) {
+            void resolveAutoSosBackend(prev.docId || prev.id);
+          }
+          const resp = await triggerAutoSosBackend({
+            eventDocId: docId,
+            alertCode,
+            detectionType: "MANUAL_SOS",
+            isTest: false,
+            confidenceScore: 0,
+            aiCallingEnabled: false,
+            sendSmsLink: false,
+            userProfile: persisted.userProfile,
+            location: {
+              latitude: deviceLocation?.latitude ?? null,
+              longitude: deviceLocation?.longitude ?? null,
+              addressLabel: locationLabel,
+            },
+            contacts: orderedContacts,
+          });
+          if (resp.ok) {
+            applySessionSnapshotRef.current(resp.data, uid, true);
+          }
+        } catch (err) {
+          surfaceAsyncError(err);
+        }
+      })();
     }
 
     showBanner(`SOS triggered — calling ${target.fullLabel}`);
@@ -476,6 +1181,7 @@ export function useSurakshStore() {
     persisted.contacts,
     persisted.userProfile,
     persisted.sosEvents,
+    orderedContacts,
     deviceLocation,
     showBanner,
     surfaceAsyncError,
@@ -484,24 +1190,159 @@ export function useSurakshStore() {
   const resolveActiveSos = useCallback(() => {
     triggerHapticCue(persisted.preferences.hapticFeedbackEnabled, "soft");
     const activeOnes = persisted.sosEvents.filter((e) => e.isActive);
+    const now = Date.now();
+    setPendingDetection(null);
     setPersisted((prev) => ({
       ...prev,
-      sosEvents: prev.sosEvents.map((e) => ({ ...e, isActive: false })),
+      isLocationSharingActive: false,
+      sosEvents: prev.sosEvents.map((e) =>
+        e.isActive
+          ? {
+              ...e,
+              isActive: false,
+              locationSharingStatus: "STOPPED",
+              resolvedAtMillis: now,
+            }
+          : e
+      ),
     }));
-    if (authUser && isCloudReady && activeOnes.length > 0) {
-      void resolveSosEventsRemote(authUser.uid, activeOnes).catch(
+    if (authUser && isCloudReady) {
+      if (activeOnes.length > 0) {
+        void resolveSosEventsRemote(authUser.uid, activeOnes).catch(
+          surfaceAsyncError
+        );
+      }
+      void savePreferencesRemote(authUser.uid, persisted.preferences, false).catch(
         surfaceAsyncError
       );
     }
-    showBanner("SOS alert marked resolved.");
+    if (authUser) {
+      for (const ev of activeOnes) {
+        void resolveAutoSosBackend(ev.docId || ev.id);
+      }
+    }
+    showBanner("SOS alert marked resolved. Live location sharing stopped.");
   }, [
     authUser,
     isCloudReady,
-    persisted.preferences.hapticFeedbackEnabled,
+    persisted.preferences,
     persisted.sosEvents,
     showBanner,
     surfaceAsyncError,
   ]);
+
+  // Periodic live GPS watch & push while an SOS is active
+  const activeEventDocId = activeSosEvent?.docId || activeSosEvent?.id || null;
+  const activeLocationSharing =
+    activeSosEvent?.isActive && activeSosEvent.locationSharingStatus === "ACTIVE";
+
+  useEffect(() => {
+    if (!activeEventDocId || !activeLocationSharing) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    let cancelled = false;
+    const uid = authUser?.uid ?? null;
+    const cloud = isCloudReady;
+
+    const watchId = navigator.geolocation.watchPosition(
+      async (position) => {
+        const now = Date.now();
+        if (now - lastLocationPushMsRef.current < LIVE_GPS_PUSH_INTERVAL_MS) {
+          return;
+        }
+        lastLocationPushMsRef.current = now;
+
+        const { latitude, longitude, accuracy } = position.coords;
+        let addressLabel = `GPS ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+        try {
+          const resp = await fetch(
+            `/api/reverse-geocode?lat=${latitude}&lng=${longitude}`
+          );
+          if (resp.ok) {
+            const data = (await resp.json()) as { addressLabel?: string };
+            if (data.addressLabel) {
+              addressLabel = data.addressLabel;
+            }
+          }
+        } catch {
+          // Keep coordinate fallback
+        }
+        if (cancelled) return;
+
+        setDeviceLocation({
+          latitude,
+          longitude,
+          addressLabel,
+          updatedAtMillis: now,
+        });
+        setPersisted((prev) => ({
+          ...prev,
+          sosEvents: prev.sosEvents.map((ev) =>
+            (ev.docId || ev.id) === activeEventDocId
+              ? {
+                  ...ev,
+                  locationLabel: addressLabel,
+                  latitude,
+                  longitude,
+                  locationUpdatedAtMillis: now,
+                }
+              : ev
+          ),
+        }));
+
+        if (uid) {
+          void pushAutoSosLocation(activeEventDocId, {
+            latitude,
+            longitude,
+            addressLabel,
+            accuracyMeters: Number.isFinite(accuracy) ? Math.round(accuracy) : null,
+          });
+        }
+        if (uid && cloud) {
+          void updateSosEventLocationRemote(uid, activeEventDocId, {
+            locationLabel: addressLabel,
+            latitude,
+            longitude,
+            locationUpdatedAtMillis: now,
+            locationSharingStatus: "ACTIVE",
+          });
+        }
+      },
+      () => {
+        // Ignore transient watchPosition errors during active SOS
+      },
+      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 10_000 }
+    );
+
+    return () => {
+      cancelled = true;
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [activeEventDocId, activeLocationSharing, authUser, isCloudReady]);
+
+  // Poll backend AutoSOS session status (call progress & acknowledgements)
+  useEffect(() => {
+    if (!activeEventDocId || !activeSosEvent?.isActive || !authUser) return;
+    let cancelled = false;
+    const uid = authUser.uid;
+    const cloud = isCloudReady;
+
+    const poll = async () => {
+      const snapshot = await pollAutoSosSessionStatus(activeEventDocId);
+      if (!cancelled && snapshot) {
+        applySessionSnapshotRef.current(snapshot, uid, cloud);
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void poll();
+    }, SESSION_POLL_INTERVAL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [activeEventDocId, activeSosEvent?.isActive, authUser, isCloudReady]);
 
   const toggleSiren = useCallback(() => {
     setIsSirenActive((prev) => {
@@ -613,10 +1454,21 @@ export function useSurakshStore() {
             }
           : persisted.preferences;
 
+      const orderChanged = persisted.autoSos.contactPriorityOrder.includes(contactId);
+      const nextAutoSos = orderChanged
+        ? {
+            ...persisted.autoSos,
+            contactPriorityOrder: persisted.autoSos.contactPriorityOrder.filter(
+              (id) => id !== contactId
+            ),
+          }
+        : persisted.autoSos;
+
       setPersisted((prev) => ({
         ...prev,
         contacts: prev.contacts.filter((c) => c.id !== contactId),
         preferences: nextPrefs,
+        autoSos: nextAutoSos,
       }));
 
       if (authUser && isCloudReady) {
@@ -630,12 +1482,18 @@ export function useSurakshStore() {
             persisted.isLocationSharingActive
           ).catch(surfaceAsyncError);
         }
+        if (orderChanged) {
+          void saveAutoSosSettingsRemote(authUser.uid, nextAutoSos).catch(
+            surfaceAsyncError
+          );
+        }
       }
       showBanner("Contact removed.");
     },
     [
       authUser,
       isCloudReady,
+      persisted.autoSos,
       persisted.isLocationSharingActive,
       persisted.preferences,
       showBanner,
@@ -1106,6 +1964,9 @@ export function useSurakshStore() {
     stopSiren(false);
     localStorage.removeItem(STORAGE_KEY);
     setPersisted(DEFAULT_PERSISTED_DATA);
+    setPendingDetection(null);
+    knownAttemptStatusesRef.current.clear();
+    lastSyncedSessionUpdatedAtRef.current.clear();
     setSelectedMapCategory("ALL");
     setSelectedPlaceId(null);
     setLatestScannedPlateNumber(null);
@@ -1130,7 +1991,9 @@ export function useSurakshStore() {
 
     userProfile: persisted.userProfile,
     preferences: persisted.preferences,
+    autoSos: persisted.autoSos,
     contacts: persisted.contacts,
+    orderedContacts,
     isLocationSharingActive: persisted.isLocationSharingActive,
     deviceLocation,
     isFetchingLocation,
@@ -1140,6 +2003,7 @@ export function useSurakshStore() {
     selectedMapCategory,
     selectedPlaceId,
     sosEvents: persisted.sosEvents,
+    sosCallAttempts: persisted.sosCallAttempts,
     activeSosEvent,
     plateCaptures: persisted.plateCaptures,
     isSirenActive,
@@ -1148,11 +2012,22 @@ export function useSurakshStore() {
     prefilledJourneyDestination,
     statusBannerMessage,
     resolvedSosTarget,
+    sensorStatus,
+    providerStatus,
+    pendingDetection,
+    isDispatchingAutoSos,
 
     refreshDeviceLocation,
+    refreshProviderStatus,
     toggleLocationSharing,
     triggerOneTapSos,
     resolveActiveSos,
+    updateAutoSosSettings,
+    toggleAutoSosEnabled,
+    moveContactPriority,
+    cancelPendingAutoSos,
+    confirmPendingAutoSosNow,
+    runAutoSosTest,
     toggleSiren,
     stopSiren,
     addOrUpdateContact,

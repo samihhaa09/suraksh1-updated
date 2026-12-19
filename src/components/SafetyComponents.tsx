@@ -2,13 +2,19 @@ import {
   AlertTriangle,
   CheckCircle2,
   Flashlight,
+  Link2,
   MessageSquare,
   Phone,
   Share2,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { SosAlertEvent } from "../types/suraksh";
+import { buildLiveLocationShareUrl } from "../services/autoSosApi";
+import {
+  CALL_STATUS_LABELS,
+  DETECTION_TYPE_LABELS,
+  type SosAlertEvent,
+} from "../types/suraksh";
 import { formatTimeClock } from "../utils/safetyActions";
 
 interface ActiveSosBannerProps {
@@ -17,6 +23,7 @@ interface ActiveSosBannerProps {
   onSendSms: () => void;
   onCallTargetAgain: () => void;
   onShareAlert: () => void;
+  onCopyLiveLink?: (url: string) => void;
   onResolveSos: () => void;
 }
 
@@ -26,8 +33,17 @@ export function ActiveSosBanner({
   onSendSms,
   onCallTargetAgain,
   onShareAlert,
+  onCopyLiveLink,
   onResolveSos,
 }: ActiveSosBannerProps) {
+  const detectionLabel =
+    DETECTION_TYPE_LABELS[event.detectionType ?? "MANUAL_SOS"];
+  const callLabel = CALL_STATUS_LABELS[event.callStatus ?? "NOT_APPLICABLE"];
+  const liveUrl = event.liveShareToken
+    ? buildLiveLocationShareUrl(event.liveShareToken)
+    : "";
+  const isAck = event.acknowledgementStatus === "ACKNOWLEDGED";
+
   return (
     <section
       aria-live="assertive"
@@ -38,11 +54,15 @@ export function ActiveSosBanner({
           <div className="flex items-center gap-2 text-[#991B1B] dark:text-[#FCA5A5]">
             <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
             <h2 className="font-display text-lg font-bold tracking-tight">
-              Emergency SOS Active
+              {event.isTest
+                ? "Test AutoSOS Alert Active"
+                : "Emergency SOS Active"}
             </h2>
           </div>
           <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
-            {event.id} · Triggered at {formatTimeClock(event.triggeredAtMillis)} · Active
+            {event.id} · {detectionLabel} · Triggered at{" "}
+            {formatTimeClock(event.triggeredAtMillis)}
+            {event.isTest ? " · Test only (no call)" : " · Active"}
           </p>
         </div>
 
@@ -64,13 +84,35 @@ export function ActiveSosBanner({
               ({event.latitude.toFixed(5)}, {event.longitude.toFixed(5)})
             </span>
           )}
+          {event.locationUpdatedAtMillis ? (
+            <span className="ml-2 text-xs text-[#7F1D1D] dark:text-[#FECACA]">
+              · Updated {formatTimeClock(event.locationUpdatedAtMillis)}
+            </span>
+          ) : null}
         </p>
+        <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
+          Call status: <span className="font-semibold">{callLabel}</span>
+          {event.answeredByName ? ` · Answered by ${event.answeredByName}` : ""}
+          {" · "}
+          {isAck
+            ? `Acknowledged by ${event.acknowledgedByName || "contact"}`
+            : "Awaiting acknowledgement"}
+        </p>
+        {event.providerSummary && (
+          <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
+            {event.providerSummary}
+          </p>
+        )}
         <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA]">
           {event.notifiedContactsSummary}
         </p>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div
+        className={`mt-5 grid grid-cols-1 gap-3 ${
+          liveUrl && onCopyLiveLink ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+        }`}
+      >
         <button
           type="button"
           onClick={onSendSms}
@@ -95,6 +137,16 @@ export function ActiveSosBanner({
           <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           Share GPS Pin
         </button>
+        {liveUrl && onCopyLiveLink && (
+          <button
+            type="button"
+            onClick={() => onCopyLiveLink(liveUrl)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#991B1B]/30 dark:border-[#FCA5A5]/30 bg-white dark:bg-[#220E1C] px-4 py-2.5 text-sm font-semibold text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FAF6F0] dark:hover:bg-[#2E1426] transition-colors whitespace-nowrap"
+          >
+            <Link2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Copy Live Link
+          </button>
+        )}
       </div>
     </section>
   );

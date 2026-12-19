@@ -1,5 +1,6 @@
 import type { User } from "firebase/auth";
 import {
+  Activity,
   ArrowRight,
   Cloud,
   Compass,
@@ -15,11 +16,14 @@ import {
   type DeviceLocation,
   type ResolvedSosTarget,
   type SafeHerDestination,
+  type SensorMonitorStatus,
   type SmartJourney,
   type SosAlertEvent,
   type UserProfile,
 } from "../types/suraksh";
 import { formatDurationSeconds } from "../utils/safetyActions";
+import { getSensorStatusLabel } from "../components/AutoSosSettingsCard";
+import { PWAInstallBanner } from "../components/PWAInstallPrompt";
 import {
   ActiveSosBanner,
   LoudSirenCard,
@@ -39,10 +43,15 @@ interface HomeScreenProps {
   activeJourney: SmartJourney | null;
   isSirenActive: boolean;
   resolvedSosTarget: ResolvedSosTarget;
+  autoSosEnabled: boolean;
+  autoSosTestMode: boolean;
+  autoSosImmediate: boolean;
+  sensorStatus: SensorMonitorStatus;
   onSosClick: () => void;
   onToggleSiren: () => void;
   onSendSosSms: () => void;
   onShareSosLocation: () => void;
+  onCopyLiveLink: (url: string) => void;
   onCallSosTargetAgain: () => void;
   onResolveSos: () => void;
   onRefreshGps: () => void;
@@ -64,10 +73,15 @@ export function HomeScreen({
   activeJourney,
   isSirenActive,
   resolvedSosTarget,
+  autoSosEnabled,
+  autoSosTestMode,
+  autoSosImmediate,
+  sensorStatus,
   onSosClick,
   onToggleSiren,
   onSendSosSms,
   onShareSosLocation,
+  onCopyLiveLink,
   onCallSosTargetAgain,
   onResolveSos,
   onRefreshGps,
@@ -93,6 +107,8 @@ export function HomeScreen({
 
   return (
     <div className="space-y-6">
+      <PWAInstallBanner />
+
       {/* Cloud Sync Banner when in Local Mode (not signed in) */}
       {!authUser && (
         <div className="flex flex-col gap-3 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -117,6 +133,38 @@ export function HomeScreen({
         </div>
       )}
 
+      {/* Quiet single-line AutoSOS status strip when enabled */}
+      {autoSosEnabled && !activeSosEvent && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E3D6C5] dark:border-[#5B3650] bg-[#FFFFFF] dark:bg-[#220E1C] px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 min-w-0 text-[#21121B] dark:text-[#FAF3EB]">
+            <Activity
+              className={`h-4 w-4 shrink-0 ${
+                sensorStatus === "ACTIVE"
+                  ? "text-[#166534] dark:text-[#86EFAC]"
+                  : "text-[#B45309] dark:text-[#FCD34D]"
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">
+              <span className="font-semibold">AutoSOS</span> ·{" "}
+              {getSensorStatusLabel(sensorStatus)} ·{" "}
+              {autoSosTestMode
+                ? "Test mode"
+                : autoSosImmediate
+                ? "Immediate mode"
+                : "Cancel countdown"}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate("profile")}
+            className="font-semibold text-[#3A112F] dark:text-[#E8C68E] hover:underline whitespace-nowrap shrink-0"
+          >
+            Settings
+          </button>
+        </div>
+      )}
+
       {/* Active SOS Alert Banner (when triggered) */}
       {activeSosEvent && (
         <ActiveSosBanner
@@ -125,6 +173,7 @@ export function HomeScreen({
           onSendSms={onSendSosSms}
           onCallTargetAgain={onCallSosTargetAgain}
           onShareAlert={onShareSosLocation}
+          onCopyLiveLink={onCopyLiveLink}
           onResolveSos={onResolveSos}
         />
       )}
